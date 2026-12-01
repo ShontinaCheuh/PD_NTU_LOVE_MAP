@@ -341,14 +341,14 @@ void Game::showEnding()
     printDivider();
     if(lead.getAffection() >= this->heThreshold)
     {
-        cout << "   ♥♥♥  HAPPY ENDING  ♥♥♥" << endl;
+        cout << "   " << pinkText("♥♥♥  HAPPY ENDING  ♥♥♥") << endl;
         cout << "   " << this->heTitle << endl;
         printDivider();
         printBox("結局", this->heText);
     }
     else
     {
-        cout << "   ♡  BAD ENDING  ♡" << endl;
+        cout << "   " << grayText("♡  BAD ENDING  ♡") << endl;
         cout << "   " << this->beTitle << endl;
         printDivider();
         printBox("結局", this->beText);
@@ -368,10 +368,10 @@ void Game::showMap(bool finalOnly) const
         // 若是事件階段，則只列一般地點；若是全部完成後，則只列最終地點並標 NEW
         if(place.isFinal() == finalOnly)
         {
-            cout << "  [" << place.getId() << "] " << place.getName();
             if(finalOnly)
-                cout << "  ★ NEW";
-            cout << endl;
+                printOption(place.getId(), place.getName() + "  " + yellowText("★ NEW"));
+            else
+                printOption(place.getId(), place.getName());
         }
     }
 }
@@ -385,11 +385,11 @@ void Game::showEventList() const
 
         // 狀態符號：◎ 已通關、★ 可前往、✕ 未開放
         if(e->getState() == COMPLETED)
-            cout << "  ◎ ";
+            cout << "  " << pinkText("◎") << " ";
         else if(e->getState() == AVAILABLE)
-            cout << "  ★ ";
+            cout << "  " << yellowText("★") << " ";
         else
-            cout << "  ✕ ";
+            cout << "  " << grayText("✕") << " ";
         cout << i + 1 << ". ";
 
         // 若事件還沒開放，則不顯示標題，保留神秘感

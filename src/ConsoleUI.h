@@ -9,11 +9,10 @@
 // 只要改 ConsoleUI.cpp 一個地方，Game、Event 等類別不用動。
 //
 // 畫面範例：
-//   ════════════════════════════════
-//    ♥ 地圖
-//   ════════════════════════════════
+//   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+//     ♥ 主界面
+//   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 //   ◆ 事件清單
-//   ────────────────────────────────
 //   ┌ 對話
 //   │ 第一行
 //   │ 第二行
@@ -30,7 +29,7 @@ void clearScreen();
 // 遊戲開頭的大標題圖案
 void printLogo();
 
-// 粗分隔線 ════
+// 粗分隔線 ━━━━
 void printDivider();
 
 // 細分隔線 ────
@@ -39,8 +38,13 @@ void printThinDivider();
 // 每一頁最上面的標題列（上下兩條粗線）
 void printHeader(const std::string& title);
 
-// 頁面中的小節標題：「◆ 地圖」加一條細線
+// 頁面中的小節標題，例如「◆ 地圖」（有顏色）
 void printSection(const std::string& title);
+
+// 把文字變成粉紅色／黃色／灰色（在 ConsoleUI.cpp 關閉顏色時，回傳原本的文字）
+std::string pinkText(const std::string& text);
+std::string yellowText(const std::string& text);
+std::string grayText(const std::string& text);
 
 // 直接印出一段文字（可以有很多行）
 void printText(const std::string& text);

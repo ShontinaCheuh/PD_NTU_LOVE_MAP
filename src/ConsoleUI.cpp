@@ -4,18 +4,41 @@
 #include "ConsoleUI.h"
 #include "DataLoader.h"
 #ifdef _WIN32
-#include <windows.h>   // 只有 Windows 才需要：設定終端機編碼
+#include <windows.h>   // 只有 Windows 才需要：設定終端機編碼與顏色
 #endif
 using namespace std;
 
+// =====================================================================
+// 外觀設定：想調整畫面只要改這幾個常數
+// =====================================================================
+
 // 分隔線的長度（所有線條都用這個長度，畫面才會整齊）
-const int LINE_WIDTH = 36;
+const int LINE_WIDTH = 40;
 
 // 愛心條總共幾格
 const int BAR_LENGTH = 10;
 
-// 若想在除錯時保留之前的畫面，可以改成 false
+// 按 Enter 後是否清空畫面（除錯時想保留之前的畫面，可以改成 false）
 const bool CLEAR_ON_ENTER = true;
+
+// 是否使用顏色（若某台電腦的終端機出現 ←[35m 之類的怪字，改成 false 即可）
+const bool USE_COLOR = true;
+
+// 終端機顏色控制碼（ANSI escape code）：印出這串字，後面的文字就會變色
+const string PINK = "\033[95m";
+const string CYAN = "\033[96m";
+const string YELLOW = "\033[93m";
+const string GRAY = "\033[90m";
+const string BOLD = "\033[1m";
+const string RESET = "\033[0m";   // 恢復成原本的顏色
+
+// 把文字加上顏色；若關閉顏色，則直接回傳原本的文字
+string paint(const string& text, const string& colorCode)
+{
+    if(!USE_COLOR)
+        return text;
+    return colorCode + text + RESET;
+}
 
 // 把同一個符號重複 count 次（符號可能是中文字元，所以用 string 而不是 char）
 string repeatSymbol(const string& symbol, int count)
@@ -32,6 +55,12 @@ void initConsole()
     // 若在 Windows 上執行，則把終端機的輸出、輸入都設定成 UTF-8（等同手動輸入 chcp 65001）
     SetConsoleOutputCP(65001);
     SetConsoleCP(65001);
+
+    // 讓 Windows 終端機看得懂顏色控制碼（Windows 10 以後支援）
+    HANDLE output = GetStdHandle(STD_OUTPUT_HANDLE);
+    DWORD mode = 0;
+    if(GetConsoleMode(output, &mode))
+        SetConsoleMode(output, mode | 0x0004);   // 0x0004 = ENABLE_VIRTUAL_TERMINAL_PROCESSING
 #endif
 }
 
@@ -48,38 +77,53 @@ void clearScreen()
 void printLogo()
 {
     // R"( ... )" 是 C++11 的原始字串，裡面的反斜線不用寫成 \\，圖案才不會跑掉
-    cout << R"(
-   _  _ _____ _   _   _                     __  __
-  | \| |_   _| | | | | |   _____ _____     |  \/  |__ _ _ __
-  | .` | | | | |_| | | |__/ _ \ V / -_)    | |\/| / _` | '_ \
-  |_|\_| |_|  \___/  |____\___/\_/\___|    |_|  |_\__,_| .__/
-                                                       |_|
-)" << endl;
+    string logo = R"(
+    _   __________  __   __                       __  ___
+   / | / /_  __/ / / /  / /   ____ _   _____     /  |/  /___ _____
+  /  |/ / / / / / / /  / /   / __ \ | / / _ \   / /|_/ / __ `/ __ \
+ / /|  / / / / /_/ /  / /___/ /_/ / |/ /  __/  / /  / / /_/ / /_/ /
+/_/ |_/ /_/  \____/  /_____/\____/|___/\___/  /_/  /_/\__,_/ .___/
+                                                          /_/
+)";
+    cout << paint(logo, PINK + BOLD) << endl;
 }
 
 void printDivider()
 {
-    cout << repeatSymbol("═", LINE_WIDTH) << endl;
+    cout << paint(repeatSymbol("━", LINE_WIDTH), PINK) << endl;
 }
 
 void printThinDivider()
 {
-    cout << repeatSymbol("─", LINE_WIDTH) << endl;
+    cout << paint(repeatSymbol("─", LINE_WIDTH), GRAY) << endl;
 }
 
 void printHeader(const string& title)
 {
     printDivider();
-    cout << " ♥ " << title << endl;
+    cout << "  " << paint("♥ " + title, PINK + BOLD) << endl;
     printDivider();
 }
 
 void printSection(const string& title)
 {
-    // 標題字數不固定，所以線條另起一行，長度才會一致
     cout << endl;
-    cout << "◆ " << title << endl;
-    printThinDivider();
+    cout << paint("◆ " + title, CYAN + BOLD) << endl;
+}
+
+string pinkText(const string& text)
+{
+    return paint(text, PINK + BOLD);
+}
+
+string yellowText(const string& text)
+{
+    return paint(text, YELLOW + BOLD);
+}
+
+string grayText(const string& text)
+{
+    return paint(text, GRAY);
 }
 
 void printText(const string& text)
@@ -89,23 +133,23 @@ void printText(const string& text)
 
 void printBox(const string& label, const string& text)
 {
-    cout << "┌ " << label << endl;
+    cout << paint("┌ ", GRAY) << paint(label, BOLD) << endl;
     // 依照換行符號把文字切成很多行，每行前面加上「│ 」
     size_t start = 0;
     size_t end = text.find('\n');
     while(end != string::npos)
     {
-        cout << "│ " << text.substr(start, end - start) << endl;
+        cout << paint("│ ", GRAY) << text.substr(start, end - start) << endl;
         start = end + 1;
         end = text.find('\n', start);
     }
-    cout << "│ " << text.substr(start) << endl;
-    cout << "└" << repeatSymbol("─", LINE_WIDTH - 1) << endl;
+    cout << paint("│ ", GRAY) << text.substr(start) << endl;
+    cout << paint("└" + repeatSymbol("─", LINE_WIDTH - 1), GRAY) << endl;
 }
 
 void printOption(int number, const string& text)
 {
-    cout << "  [" << number << "] " << text << endl;
+    cout << "  " << paint("[" + to_string(number) + "]", YELLOW + BOLD) << " " << text << endl;
 }
 
 void printBar(const string& label, int value, int max)
@@ -119,13 +163,16 @@ void printBar(const string& label, int value, int max)
     if(filled > BAR_LENGTH)
         filled = BAR_LENGTH;
 
-    cout << label << "  " << repeatSymbol("♥", filled) << repeatSymbol("♡", BAR_LENGTH - filled)
+    // 有顏色時：粉紅愛心是已累積、灰色愛心是還沒累積；沒有顏色時用 ♥ 和 ♡ 區分
+    string empty = USE_COLOR ? "♥" : "♡";
+    cout << label << "  " << paint(repeatSymbol("♥", filled), PINK)
+         << paint(repeatSymbol(empty, BAR_LENGTH - filled), GRAY)
          << "  " << value << " / " << max << endl;
 }
 
 string readLine(const string& prompt) noexcept(false)
 {
-    cout << "▶ " << prompt;
+    cout << paint("▶ ", PINK) << prompt;
     string line;
     // 若已經讀不到輸入（例如用測試檔餵輸入時檔案讀完了），則丟出例外結束遊戲，避免無窮迴圈
     if(!getline(cin, line))
@@ -136,7 +183,7 @@ string readLine(const string& prompt) noexcept(false)
 void waitEnter() noexcept(false)
 {
     cout << endl;
-    readLine("按 Enter 繼續");
+    readLine(paint("按 Enter 繼續", GRAY));
     if(CLEAR_ON_ENTER)
         clearScreen();
 }
@@ -159,7 +206,7 @@ int readNumber(const string& prompt, int min, int max) noexcept(false)
         // invalid_argument 和 out_of_range 都繼承自 logic_error，所以用一個 catch 就能接住兩種
         catch(const logic_error& e)
         {
-            cout << "  請輸入 " << min << " 到 " << max << " 之間的數字。" << endl;
+            cout << paint("  請輸入 " + to_string(min) + " 到 " + to_string(max) + " 之間的數字。", YELLOW) << endl;
         }
     }
 }

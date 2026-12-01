@@ -112,6 +112,7 @@ PD_NTU_LOVE_MAP/
 | 5. 所有東西都完成 | `Game::showCompletion()` | 中繼畫面（不是主界面）：全部通關、目前狀態、新出現的最終地點（NEW），按 Enter 前往 |
 | 5→6 結算 | `Game::showFinalLocation()` | 進入最終地點，結算好感度 |
 | 6. 結局介面 | `Game::showEnding()` | 好感度達門檻 → HE，否則 → BE |
+| 結束後 | `main()` | 詢問再玩一次（可選其他男主角）或離開 |
 
 ---
 
