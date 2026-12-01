@@ -168,8 +168,9 @@ void Game::run() noexcept(false)
     while(!this->isRouteCompleted())
         this->showMainMenu();
 
-    int finalId = this->showFinalMenu();   // 5. 所有東西都完成
-    this->showEnding(finalId);             // 6. 結局介面
+    int finalId = this->showCompletion();  // 5. 所有東西都完成（中繼畫面）
+    this->showFinalLocation(finalId);      //    進入最終地點、結算好感度
+    this->showEnding();                    // 6. 結局介面（HE / BE）
 }
 
 // 1. 介紹文字
@@ -225,7 +226,7 @@ void Game::showMainMenu()
     this->showStatus();
     cout << endl;
 
-    int locationId = this->readLocationId(false);
+    int locationId = this->readLocationId();
     Location& place = this->locations[this->findLocationIndex(locationId)];
     Event* event = this->findRouteEvent(locationId);
 
@@ -295,27 +296,27 @@ void Game::playEvent(Event* event)
     waitEnter();
 }
 
-// 5. 所有東西都完成（主界面）
-int Game::showFinalMenu()
+// 5. 所有東西都完成：中繼畫面（不是主界面，不需要輸入代號）
+int Game::showCompletion()
 {
-    printHeader("主界面｜所有事件都完成了！");
-    printSection("地圖");
-    this->showMap(true);
+    printHeader("所有事件都完成了！");
     printSection("事件清單（已通關 " + to_string(this->countCompleted()) + "/"
                  + to_string(this->route.size()) + "）");
     this->showEventList();
     printSection("目前狀態");
     this->showStatus();
-    cout << endl;
+    printSection("地圖上出現了新的地點");
+    this->showMap(true);
 
-    int locationId = this->readLocationId(true);
-    cout << endl << "你將進入 " << this->locations[this->findLocationIndex(locationId)].getName() << endl;
+    // 目前只有一個最終地點；TODO：之後若要依好感度前往不同地點，在這裡依好感度選擇
+    int locationId = this->findFinalLocationId();
+    cout << endl << "即將前往 " << this->locations[this->findLocationIndex(locationId)].getName() << endl;
     waitEnter();
     return locationId;
 }
 
-// 6. 結局介面
-void Game::showEnding(int finalLocationId)
+// 5→6 之間：進入最終地點，結算好感度
+void Game::showFinalLocation(int finalLocationId)
 {
     Location& place = this->locations[this->findLocationIndex(finalLocationId)];
     MaleLead& lead = this->leads[this->leadIndex];
@@ -323,11 +324,20 @@ void Game::showEnding(int finalLocationId)
     printHeader(place.getName());
     printBox("地點", place.getDescription());
     printSection("結算好感度");
+    cout << "攻略對象  " << lead.getName() << endl;
     printBar("好感度  ", lead.getAffection(), AFFECTION_MAX);
-    cout << endl;
+    cout << "熟悉度    " << lead.getFamiliarity() << endl;
+    cout << endl << "結算完成，即將進入結局……" << endl;
+    waitEnter();
+}
+
+// 6. 結局介面
+void Game::showEnding()
+{
+    MaleLead& lead = this->leads[this->leadIndex];
 
     // 分數 -> BE / HE：若好感度達到門檻，則進入 HE，否則進入 BE
-    // TODO：之後若要「依好感度進入不同地點」或有更多結局，在這裡擴充
+    // TODO：之後若有更多結局（例如依熟悉度、道具），在這裡擴充判斷
     printDivider();
     if(lead.getAffection() >= this->heThreshold)
     {
@@ -449,17 +459,53 @@ bool Game::isRouteCompleted() const
     return this->countCompleted() == static_cast<int>(this->route.size());
 }
 
-int Game::readLocationId(bool finalOnly) const
+int Game::readLocationId() const
 {
+    // 整理出主界面地圖上有哪些代號，輸入錯誤時提示玩家
+    string validIds = "";
+    int minId = 0;
+    int maxId = 0;
+    bool first = true;
+    for(int i = 0; i < static_cast<int>(this->locations.size()); i++)
+    {
+        if(this->locations[i].isFinal())
+            continue;
+        int id = this->locations[i].getId();
+        if(first)
+        {
+            minId = id;
+            maxId = id;
+            first = false;
+        }
+        else
+            validIds = validIds + "、";
+        validIds = validIds + to_string(id);
+        if(id < minId)
+            minId = id;
+        if(id > maxId)
+            maxId = id;
+    }
+
     while(true)
     {
-        int id = readNumber("輸入地點代號：", 0, 999);
+        int id = readNumber("輸入地點代號：", minId, maxId);
         int index = this->findLocationIndex(id);
-        // 若代號存在，而且是現在地圖上有顯示的地點，則接受
-        if(index != -1 && this->locations[index].isFinal() == finalOnly)
+        // 若代號存在，而且是地圖上有顯示的一般地點，則接受
+        if(index != -1 && !this->locations[index].isFinal())
             return id;
-        cout << "地圖上沒有這個地點，請重新輸入。" << endl;
+        cout << "  地圖上沒有這個地點，可以輸入：" << validIds << endl;
     }
+}
+
+int Game::findFinalLocationId() const
+{
+    // checkData() 已確認至少有一個最終地點，這裡回傳第一個
+    for(int i = 0; i < static_cast<int>(this->locations.size()); i++)
+    {
+        if(this->locations[i].isFinal())
+            return this->locations[i].getId();
+    }
+    return -1;
 }
 
 Event* Game::findRouteEvent(int locationId) const

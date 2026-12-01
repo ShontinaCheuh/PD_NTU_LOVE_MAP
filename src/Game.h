@@ -22,8 +22,9 @@
 //   1. 介紹文字   showIntro()
 //   2. 介紹角色   chooseLead()
 //   3. 主界面     showMainMenu()   → 選地點 → playEvent()（第 4 步）
-//   5. 全部完成   showFinalMenu()
-//   6. 結局介面   showEnding()
+//   5. 全部完成   showCompletion()      中繼畫面（不是主界面），顯示新出現的最終地點
+//                 showFinalLocation()   進入最終地點，結算好感度
+//   6. 結局介面   showEnding()          依好感度顯示 HE 或 BE
 // =====================================================================
 
 class Game
@@ -68,8 +69,9 @@ private:
     void showIntro();
     void chooseLead();
     void showMainMenu();
-    int showFinalMenu();
-    void showEnding(int finalLocationId);
+    int showCompletion();
+    void showFinalLocation(int finalLocationId);
+    void showEnding();
 
     // ---------- 流程輔助 ----------
     void showMap(bool finalOnly) const;
@@ -80,7 +82,8 @@ private:
     void unlockNextEvent();
     int countCompleted() const;
     bool isRouteCompleted() const;
-    int readLocationId(bool finalOnly) const;
+    int readLocationId() const;
+    int findFinalLocationId() const;
     Event* findRouteEvent(int locationId) const;
     int findLocationIndex(int locationId) const;
     int findItemIndex(int itemId) const;

@@ -109,8 +109,9 @@ PD_NTU_LOVE_MAP/
 | 2. 介紹角色 | `Game::chooseLead()` | 男主角敘述 → 輸入你要的男主 → 「你將和 xxx …」 |
 | 3. 主界面 | `Game::showMainMenu()` | 地圖、事件清單（已通關/可/未開放）、好感度、熟悉度、道具 → 輸入地點代號 |
 | 4. 地點 → 事件 → 主界面 | `Game::playEvent()`、`Event::play()` | 介紹、對話、選項 → 分數換算好感度 → 道具 → 回主界面 |
-| 5. 所有東西都完成 | `Game::showFinalMenu()` | 地圖只剩最終地點（NEW） |
-| 6. 結局介面 | `Game::showEnding()` | 依好感度進入 HE 或 BE |
+| 5. 所有東西都完成 | `Game::showCompletion()` | 中繼畫面（不是主界面）：全部通關、目前狀態、新出現的最終地點（NEW），按 Enter 前往 |
+| 5→6 結算 | `Game::showFinalLocation()` | 進入最終地點，結算好感度 |
+| 6. 結局介面 | `Game::showEnding()` | 好感度達門檻 → HE，否則 → BE |
 
 ---
 
