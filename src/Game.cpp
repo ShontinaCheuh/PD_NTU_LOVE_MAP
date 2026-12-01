@@ -157,10 +157,14 @@ void Game::checkData() const noexcept(false)
 // 遊戲流程
 // =====================================================================
 
-void Game::run() noexcept(false)
+void Game::run(const string& knownName) noexcept(false)
 {
     clearScreen();
-    this->showIntro();       // 1. 介紹文字
+    // 若是第一次玩，則顯示介紹並輸入名字；若是「再玩一次」，則沿用名字，直接選男主
+    if(knownName == "")
+        this->showIntro();   // 1. 介紹文字
+    else
+        this->player.setName(knownName);
     this->chooseLead();      // 2. 介紹角色
     this->prepareRoute();
 
@@ -189,7 +193,8 @@ void Game::showIntro()
         name = readLine("名字不能空白，請再輸入一次：");
     this->player.setName(name);
 
-    cout << endl << name << " 你好！歡迎來到台大。" << endl;
+    cout << endl;
+    printText(accentText(name) + " 你好！歡迎來到台大。");
     waitEnter();
 }
 
@@ -234,24 +239,24 @@ void Game::showMainMenu()
     // 若這個地點沒有事件、事件還沒開放或已經通關，則提示後回到主界面
     if(event == nullptr)
     {
-        cout << place.getName() << " 目前沒有事件，去別的地方看看吧。" << endl;
+        printText(place.getName() + " 目前沒有事件，去別的地方看看吧。");
         waitEnter();
         return;
     }
     if(event->getState() == LOCKED)
     {
-        cout << place.getName() << " 的事件還沒開放，先完成其他事件吧。" << endl;
+        printText(place.getName() + " 的事件還沒開放，先完成其他事件吧。");
         waitEnter();
         return;
     }
     if(event->getState() == COMPLETED)
     {
-        cout << place.getName() << " 的事件已經通關了。" << endl;
+        printText(place.getName() + " 的事件已經通關了。");
         waitEnter();
         return;
     }
 
-    cout << "你將進入 " << place.getName() << endl;
+    printText("你將進入 " + place.getName());
     waitEnter();
     this->playEvent(event);
 }
@@ -276,9 +281,11 @@ void Game::playEvent(Event* event)
     // 好感度有上下限，所以實際變化可能和分數不同（例如已經是 0 又扣分）
     int change = lead.getAffection() - before;
     printSection("事件結算");
-    cout << "本次分數  " << (score >= 0 ? "+" : "") << score << endl;
-    printBar("好感度    " + string(change >= 0 ? "+" : "") + to_string(change), lead.getAffection(), AFFECTION_MAX);
-    cout << "熟悉度    +" << FAMILIARITY_PER_EVENT << "（目前 " << lead.getFamiliarity() << "）" << endl;
+    printField("本次分數", string(score >= 0 ? "+" : "") + to_string(score));
+    printField("好感度", string(change >= 0 ? "+" : "") + to_string(change) + "  "
+               + heartBar(lead.getAffection(), AFFECTION_MAX));
+    printField("熟悉度", "+" + to_string(FAMILIARITY_PER_EVENT)
+               + mutedText("（目前 " + to_string(lead.getFamiliarity()) + "）"));
 
     // f. 布林值 -> 道具：若事件觸發了道具、有設定獎勵、玩家還沒有這個道具，則發給玩家
     int itemId = event->getRewardItemId();
@@ -310,7 +317,8 @@ int Game::showCompletion()
 
     // 目前只有一個最終地點；TODO：之後若要依好感度前往不同地點，在這裡依好感度選擇
     int locationId = this->findFinalLocationId();
-    cout << endl << "即將前往 " << this->locations[this->findLocationIndex(locationId)].getName() << endl;
+    cout << endl;
+    printText("即將前往 " + this->locations[this->findLocationIndex(locationId)].getName());
     waitEnter();
     return locationId;
 }
@@ -324,10 +332,11 @@ void Game::showFinalLocation(int finalLocationId)
     printHeader(place.getName());
     printBox("地點", place.getDescription());
     printSection("結算好感度");
-    cout << "攻略對象  " << lead.getName() << endl;
-    printBar("好感度  ", lead.getAffection(), AFFECTION_MAX);
-    cout << "熟悉度    " << lead.getFamiliarity() << endl;
-    cout << endl << "結算完成，即將進入結局……" << endl;
+    printField("攻略對象", lead.getName());
+    printField("好感度", heartBar(lead.getAffection(), AFFECTION_MAX));
+    printField("熟悉度", to_string(lead.getFamiliarity()));
+    cout << endl;
+    printText(mutedText("結算完成，即將進入結局……"));
     waitEnter();
 }
 
@@ -338,27 +347,33 @@ void Game::showEnding()
 
     // 分數 -> BE / HE：若好感度達到門檻，則進入 HE，否則進入 BE
     // TODO：之後若有更多結局（例如依熟悉度、道具），在這裡擴充判斷
-    printDivider();
     if(lead.getAffection() >= this->heThreshold)
     {
-        cout << "   " << pinkText("♥♥♥  HAPPY ENDING  ♥♥♥") << endl;
-        cout << "   " << this->heTitle << endl;
-        printDivider();
-        printBox("結局", this->heText);
+        printHeader("HAPPY ENDING｜" + this->heTitle);
+        cout << endl;
+        printText(this->heText);
     }
     else
     {
-        cout << "   " << grayText("♡  BAD ENDING  ♡") << endl;
-        cout << "   " << this->beTitle << endl;
-        printDivider();
-        printBox("結局", this->beText);
+        printHeader("BAD ENDING｜" + this->beTitle);
+        cout << endl;
+        printText(this->beText);
     }
-    cout << endl << "遊戲結束，謝謝 " << this->player.getName() << " 遊玩！" << endl << endl;
+    cout << endl;
+    printDivider();
+    cout << endl;
+    printText("遊戲結束，謝謝 " + accentText(this->player.getName()) + " 遊玩！");
+    cout << endl;
 }
 
 // =====================================================================
 // 流程輔助
 // =====================================================================
+
+string Game::getPlayerName() const
+{
+    return this->player.getName();
+}
 
 void Game::showMap(bool finalOnly) const
 {
@@ -369,7 +384,7 @@ void Game::showMap(bool finalOnly) const
         if(place.isFinal() == finalOnly)
         {
             if(finalOnly)
-                printOption(place.getId(), place.getName() + "  " + yellowText("★ NEW"));
+                printOption(place.getId(), place.getName() + "  " + highlightText("NEW"));
             else
                 printOption(place.getId(), place.getName());
         }
@@ -383,21 +398,22 @@ void Game::showEventList() const
         Event* e = this->route[i];
         string placeName = this->locations[this->findLocationIndex(e->getLocationId())].getName();
 
-        // 狀態符號：◎ 已通關、★ 可前往、✕ 未開放
+        // 狀態符號：◎ 已通關、★ 可前往、· 未開放
+        string marker;
         if(e->getState() == COMPLETED)
-            cout << "  " << pinkText("◎") << " ";
+            marker = accentText("◎");
         else if(e->getState() == AVAILABLE)
-            cout << "  " << yellowText("★") << " ";
+            marker = highlightText("★");
         else
-            cout << "  " << grayText("✕") << " ";
-        cout << i + 1 << ". ";
+            marker = mutedText("·");
 
         // 若事件還沒開放，則不顯示標題，保留神秘感
+        string line = to_string(i + 1) + ". ";
         if(e->getState() == LOCKED)
-            cout << "？？？";
+            line = line + mutedText("？？？（未開放）");
         else
-            cout << e->getTitle() << "＠" << placeName;
-        cout << "（" << e->getStateText() << "）" << endl;
+            line = line + e->getTitle() + "＠" + placeName + "（" + e->getStateText() + "）";
+        printItem(marker, line);
     }
 }
 
@@ -493,7 +509,7 @@ int Game::readLocationId() const
         // 若代號存在，而且是地圖上有顯示的一般地點，則接受
         if(index != -1 && !this->locations[index].isFinal())
             return id;
-        cout << "  地圖上沒有這個地點，可以輸入：" << validIds << endl;
+        printText("  " + accentText("地圖上沒有這個地點，可以輸入：" + validIds));
     }
 }
 

@@ -4,23 +4,27 @@
 # 每個事件以「id=」開頭，id 是整數代號，不能重複。
 # 事件會依照這個檔案中的「順序」一個一個開放：完成第一個才開放第二個。
 #
-# 欄位：
+# 【事件的基本資料】
 #   id        事件代號（整數）
 #   lead      屬於哪位男主角（characters.txt 的 id）
 #   location  在哪個地點發生（locations.txt 的 id，不能是最終地點）
-#   type      事件種類，目前只有 choice（選選項），不寫也可以
+#   type      事件種類，目前只有 choice，不寫也可以
 #   title     事件標題
-#   intro     文本介紹（初步架構 4.b），可以寫很多行
-#   dialogue  對話（初步架構 4.c），可以寫很多行
-#   option1   選項 1 的文字（最多 3 個選項，至少 1 個；不需要第 3 個就整組刪掉）
-#   score1    選了選項 1 分數加減多少（整數，可以是負數），會直接加到好感度
-#   item1     選了選項 1 是否獲得道具：1 = 是，0 = 否
-#   （option2/score2/item2、option3/score3/item3 同上）
-#   good      分數 >= 0 時顯示的結果文字
-#   bad       分數 < 0 時顯示的結果文字
+#   intro     開場介紹（進入事件時先顯示）
+#   good      總分 >= 0 時顯示的結果文字
+#   bad       總分 < 0 時顯示的結果文字
 #   reward    選到 item=1 的選項時獲得的道具（items.txt 的 id），0 = 沒有道具
 #
-# 下面的分數都是暫定數字，請依劇情調整。
+# 【對話】一個事件可以有 1~5 段對話，每段一頁，從 1 開始連續編號：
+#   dialogue2      第 2 段對話的內容（同一欄位寫很多行 = 換行）
+#   choice2_1      第 2 段對話的第 1 個選項（每段最多 3 個選項）
+#   score2_1       選了它分數加減多少（整數，可以是負數）
+#   item2_1        選了它是否獲得道具：1 = 是，0 = 否
+#   → 不寫 choice 的對話段落就是「只有對話」，玩家按 Enter 繼續
+#   → 所有選到的分數加起來就是這次事件的總分，會直接加到好感度
+#
+# 下面的範本每個事件有 4 段對話：第 1、3、4 段有選項，第 2 段只有對話。
+# 分數都是暫定數字，請依劇情調整。
 # =====================================================================
 
 id=1
@@ -29,19 +33,48 @@ location=1
 type=choice
 title=待填入
 intro=待填入
-dialogue=待填入
-option1=待填入
-score1=10
-item1=1
-option2=待填入
-score2=5
-item2=0
-option3=待填入
-score3=-5
-item3=0
 good=待填入
 bad=待填入
 reward=1
+
+# --- 第 1 段對話（有選項） ---
+dialogue1=待填入
+choice1_1=待填入
+score1_1=5
+item1_1=1
+choice1_2=待填入
+score1_2=3
+item1_2=0
+choice1_3=待填入
+score1_3=-2
+item1_3=0
+
+# --- 第 2 段對話（只有對話，按 Enter 繼續） ---
+dialogue2=待填入
+
+# --- 第 3 段對話（有選項） ---
+dialogue3=待填入
+choice3_1=待填入
+score3_1=5
+item3_1=0
+choice3_2=待填入
+score3_2=3
+item3_2=0
+choice3_3=待填入
+score3_3=-2
+item3_3=0
+
+# --- 第 4 段對話（有選項） ---
+dialogue4=待填入
+choice4_1=待填入
+score4_1=5
+item4_1=0
+choice4_2=待填入
+score4_2=3
+item4_2=0
+choice4_3=待填入
+score4_3=-2
+item4_3=0
 
 id=2
 lead=1
@@ -49,19 +82,48 @@ location=2
 type=choice
 title=待填入
 intro=待填入
-dialogue=待填入
-option1=待填入
-score1=10
-item1=0
-option2=待填入
-score2=5
-item2=0
-option3=待填入
-score3=-5
-item3=0
 good=待填入
 bad=待填入
 reward=0
+
+# --- 第 1 段對話（有選項） ---
+dialogue1=待填入
+choice1_1=待填入
+score1_1=5
+item1_1=0
+choice1_2=待填入
+score1_2=3
+item1_2=0
+choice1_3=待填入
+score1_3=-2
+item1_3=0
+
+# --- 第 2 段對話（只有對話，按 Enter 繼續） ---
+dialogue2=待填入
+
+# --- 第 3 段對話（有選項） ---
+dialogue3=待填入
+choice3_1=待填入
+score3_1=5
+item3_1=0
+choice3_2=待填入
+score3_2=3
+item3_2=0
+choice3_3=待填入
+score3_3=-2
+item3_3=0
+
+# --- 第 4 段對話（有選項） ---
+dialogue4=待填入
+choice4_1=待填入
+score4_1=5
+item4_1=0
+choice4_2=待填入
+score4_2=3
+item4_2=0
+choice4_3=待填入
+score4_3=-2
+item4_3=0
 
 id=3
 lead=1
@@ -69,16 +131,45 @@ location=3
 type=choice
 title=待填入
 intro=待填入
-dialogue=待填入
-option1=待填入
-score1=10
-item1=0
-option2=待填入
-score2=5
-item2=0
-option3=待填入
-score3=-5
-item3=0
 good=待填入
 bad=待填入
 reward=0
+
+# --- 第 1 段對話（有選項） ---
+dialogue1=待填入
+choice1_1=待填入
+score1_1=5
+item1_1=0
+choice1_2=待填入
+score1_2=3
+item1_2=0
+choice1_3=待填入
+score1_3=-2
+item1_3=0
+
+# --- 第 2 段對話（只有對話，按 Enter 繼續） ---
+dialogue2=待填入
+
+# --- 第 3 段對話（有選項） ---
+dialogue3=待填入
+choice3_1=待填入
+score3_1=5
+item3_1=0
+choice3_2=待填入
+score3_2=3
+item3_2=0
+choice3_3=待填入
+score3_3=-2
+item3_3=0
+
+# --- 第 4 段對話（有選項） ---
+dialogue4=待填入
+choice4_1=待填入
+score4_1=5
+item4_1=0
+choice4_2=待填入
+score4_2=3
+item4_2=0
+choice4_3=待填入
+score4_3=-2
+item4_3=0

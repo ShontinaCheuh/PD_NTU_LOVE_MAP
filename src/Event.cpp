@@ -14,7 +14,6 @@ Event::Event(const DataRecord& record)
       locationId(record.getInt("location")),
       title(record.getText("title")),
       intro(record.getText("intro")),
-      dialogue(record.getText("dialogue")),
       goodResult(record.getText("good")),
       badResult(record.getText("bad")),
       rewardItemId(record.getInt("reward")),
@@ -80,7 +79,7 @@ string Event::getStateText() const
 void Event::showResult() const
 {
     cout << endl;
-    // 若分數不是負的，則顯示好的結果；否則顯示不好的結果
+    // 若總分不是負的，則顯示好的結果；否則顯示不好的結果
     if(this->score >= 0)
         printBox("結果", this->goodResult);
     else
@@ -91,23 +90,70 @@ void Event::showResult() const
 // ChoiceEvent（子類別）
 // =====================================================================
 
-ChoiceEvent::ChoiceEvent(const DataRecord& record) noexcept(false) : Event(record), optionCount(0)
+ChoiceEvent::ChoiceEvent(const DataRecord& record) noexcept(false) : Event(record), sceneCount(0)
 {
-    // 依序讀 option1、option2、option3；有寫的才算一個選項
+    // 依序讀 dialogue1、dialogue2……，有寫的才算一段對話
+    for(int number = 1; number <= MAX_SCENES; number++)
+    {
+        if(!record.hasKey("dialogue" + to_string(number)))
+            continue;
+        // 若中間跳號（例如有 dialogue3 卻沒有 dialogue2），則提醒填資料的人
+        if(this->sceneCount != number - 1)
+            throw logic_error(record.where("dialogue" + to_string(this->sceneCount + 1))
+                              + " 缺少：對話要從 1 開始連續編號");
+        this->scenes[this->sceneCount] = this->readScene(record, number);
+        this->sceneCount++;
+    }
+    // 若一段對話都沒有，則這個事件無法進行
+    if(this->sceneCount == 0)
+        throw logic_error(record.where("dialogue1") + " 至少要有一段對話");
+}
+
+Scene ChoiceEvent::readScene(const DataRecord& record, int number) const noexcept(false)
+{
+    Scene scene;
+    string n = to_string(number);
+    scene.text = record.getText("dialogue" + n);
+    scene.optionCount = 0;
+
+    // 依序讀 choiceN_1、choiceN_2、choiceN_3；有寫的才算一個選項
     for(int i = 1; i <= MAX_OPTIONS; i++)
     {
-        string number = to_string(i);
-        if(record.hasKey("option" + number))
+        string key = n + "_" + to_string(i);
+        if(record.hasKey("choice" + key))
         {
-            this->optionText[this->optionCount] = record.getText("option" + number);
-            this->optionScore[this->optionCount] = record.getInt("score" + number);
-            this->optionItem[this->optionCount] = (record.getInt("item" + number) == 1);
-            this->optionCount++;
+            scene.optionText[scene.optionCount] = record.getText("choice" + key);
+            scene.optionScore[scene.optionCount] = record.getInt("score" + key);
+            scene.optionItem[scene.optionCount] = (record.getInt("item" + key) == 1);
+            scene.optionCount++;
         }
     }
-    // 若一個選項都沒有，則這個事件無法進行，丟出例外提醒填資料的人
-    if(this->optionCount == 0)
-        throw logic_error(record.where("option1") + " 至少要有一個選項");
+    return scene;
+}
+
+int ChoiceEvent::playScene(int index) noexcept(false)
+{
+    const Scene& scene = this->scenes[index];
+
+    // c. 對話
+    cout << endl;
+    printBox("對話 " + to_string(index + 1) + "/" + to_string(this->sceneCount), scene.text);
+
+    // 若這段沒有選項，則只是對話，分數不變
+    if(scene.optionCount == 0)
+        return 0;
+
+    // d. 選擇
+    cout << endl;
+    for(int i = 0; i < scene.optionCount; i++)
+        printOption(i + 1, scene.optionText[i]);
+    cout << endl;
+    int choice = readNumber("你的選擇：", 1, scene.optionCount);
+
+    // 若這個選項會給道具，則把布林值設為 true
+    if(scene.optionItem[choice - 1])
+        this->itemFlag = true;
+    return scene.optionScore[choice - 1];
 }
 
 int ChoiceEvent::play() noexcept(false)
@@ -116,25 +162,23 @@ int ChoiceEvent::play() noexcept(false)
     this->score = 0;
     this->itemFlag = false;
 
-    // b. 文本介紹、c. 對話
+    // b. 文本介紹
     printSection("事件｜" + this->title);
     printText(this->intro);
-    cout << endl;
-    printBox("對話", this->dialogue);
 
-    // d. 選擇
-    cout << endl;
-    for(int i = 0; i < this->optionCount; i++)
-        printOption(i + 1, this->optionText[i]);
-    cout << endl;
-    int choice = readNumber("你的選擇：", 1, this->optionCount);
+    // c、d. 一段一段進行對話（類似迴圈），每段的分數加起來
+    for(int i = 0; i < this->sceneCount; i++)
+    {
+        this->score = this->score + this->playScene(i);
+        // 若後面還有對話，則按 Enter 換到下一頁
+        if(i < this->sceneCount - 1)
+        {
+            waitEnter();
+            printSection("事件｜" + this->title);
+        }
+    }
 
-    // 按了某個選項：分數 +-；若這個選項會給道具，則把布林值設為 true
-    this->score = this->score + this->optionScore[choice - 1];
-    if(this->optionItem[choice - 1])
-        this->itemFlag = true;
-
-    // e. 分數 -> 文本（好感度的換算交給 Game）
+    // e. 總分 -> 文本（好感度的換算交給 Game）
     this->showResult();
     return this->score;
 }
@@ -142,11 +186,7 @@ int ChoiceEvent::play() noexcept(false)
 // =====================================================================
 // 【給沈的擴充說明】
 //
-// 1. 多輪選擇（初步架構 4.d「類似迴圈」）
-//    目前 ChoiceEvent 只選一次。可以讓 events.txt 支援 round2_dialogue、
-//    round2_option1… 這類欄位，在 play() 裡用迴圈跑很多輪，每輪的分數累加到 score。
-//
-// 2. 輸入關鍵字的事件（初步架構 4.d.ii「有輸入什麼詞彙」）
+// 1. 輸入關鍵字的事件（初步架構 4.d.ii「有輸入什麼詞彙」）
 //    建議新增子類別，不要改 ChoiceEvent：
 //
 //        class KeywordEvent : public Event
@@ -162,12 +202,17 @@ int ChoiceEvent::play() noexcept(false)
 //
 //    然後在 Game::createEvent() 加一個 type=keyword 的判斷，
 //    events.txt 那筆事件寫 type=keyword 就會用新的類別。
+//    （也可以改成 Scene 裡多一種「輸入關鍵字」的對話，讓同一個事件混合使用）
 //
-// 3. 觸發條件（企劃：好感度門檻、持有道具才能觸發）
+// 2. 觸發條件（企劃：好感度門檻、持有道具才能觸發）
 //    可以在 Event 加 requiredAffection、requiredItemId 欄位，
 //    再寫一個 bool canStart(int affection, bool hasItem) const，
-//    並在 Game::showMainMenu() 選地點時呼叫。
+//    並在 Game::unlockNextEvent() 或 Game::showMainMenu() 選地點時呼叫。
 //
-// 4. 每個選項自己的回應文字
-//    可以加 reply1、reply2、reply3 欄位，選完先顯示該選項的回應，再顯示 good/bad。
+// 3. 每個選項自己的回應文字
+//    可以在 Scene 加 reply[MAX_OPTIONS]，events.txt 加 replyN_1 欄位，
+//    在 playScene() 選完之後先顯示該選項的回應。
+//
+// 4. 對話數量上限
+//    一個事件最多幾段對話、每段最多幾個選項，改 Config.h 的 MAX_SCENES、MAX_OPTIONS。
 // =====================================================================

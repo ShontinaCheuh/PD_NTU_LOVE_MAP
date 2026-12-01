@@ -2,51 +2,49 @@
 #define CONSOLEUI_H
 
 #include <string>
+#include <vector>
 
 // =====================================================================
 // 畫面輸出與鍵盤輸入的共用小工具
-// 所有畫面都透過這些函式輸出／讀取，想統一改外觀（線條、符號、清空畫面）
-// 只要改 ConsoleUI.cpp 一個地方，Game、Event 等類別不用動。
+//
+// 所有畫面都透過這些函式輸出／讀取。想調整外觀（配色主題、寬度、
+// 清空畫面）只要改 ConsoleUI.cpp 最上方的常數，Game、Event 等類別不用動。
 //
 // 畫面範例：
-//   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-//     ♥ 主界面
-//   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+//   ────────────────────────────────────────
+//     ♥ 主界面｜玩家 A
+//   ────────────────────────────────────────
+//
 //   ◆ 事件清單
+//     ★ 1. 標題
 //   ┌ 對話
-//   │ 第一行
-//   │ 第二行
-//   └──────────────────────────
-//   好感度  ♥♥♥♡♡♡♡♡♡♡  30 / 100
+//   │ 第一行（太長會自動換行）
+//   └───────────────────────────────────────
+//     好感度    ♥♥♥♥♥♥♥♥♥♥  30 / 100
 // =====================================================================
 
-// 程式一開始呼叫一次：Windows 的終端機改用 UTF-8，中文和符號才不會變亂碼
+// 程式一開始呼叫一次：Windows 改用 UTF-8 並開啟顏色；鋪上整個畫面的底色
 void initConsole();
 
-// 清空整個畫面（Mac、Linux、Windows 都可以用）
+// 程式結束前呼叫：把終端機的顏色恢復成原本的樣子；clear 為 true 時順便清空畫面
+void restoreConsole(bool clear);
+
+// 清空整個畫面並鋪上底色（Mac、Linux、Windows 都可以用）
 void clearScreen();
 
 // 遊戲開頭的大標題圖案
 void printLogo();
 
-// 粗分隔線 ━━━━
+// 一條和畫面同寬的分隔線
 void printDivider();
 
-// 細分隔線 ────
-void printThinDivider();
-
-// 每一頁最上面的標題列（上下兩條粗線）
+// 每一頁最上面的標題列（上下各一條線）
 void printHeader(const std::string& title);
 
-// 頁面中的小節標題，例如「◆ 地圖」（有顏色）
+// 頁面中的小節標題，例如「◆ 地圖」
 void printSection(const std::string& title);
 
-// 把文字變成粉紅色／黃色／灰色（在 ConsoleUI.cpp 關閉顏色時，回傳原本的文字）
-std::string pinkText(const std::string& text);
-std::string yellowText(const std::string& text);
-std::string grayText(const std::string& text);
-
-// 直接印出一段文字（可以有很多行）
+// 印出一段文字；超過畫面寬度會自動換行
 void printText(const std::string& text);
 
 // 用框框把一段文字框起來，label 是框框左上角的小標題
@@ -55,8 +53,19 @@ void printBox(const std::string& label, const std::string& text);
 // 印出一個選項，例如「  [1] 選項文字」
 void printOption(int number, const std::string& text);
 
-// 印出愛心條，例如「好感度  ♥♥♥♡♡♡♡♡♡♡  30 / 100」
-void printBar(const std::string& label, int value, int max);
+// 印出清單中的一項，marker 是前面的符號（例如 ★），太長換行時會對齊文字開頭
+void printItem(const std::string& marker, const std::string& text);
+
+// 印出一行「欄位名稱＋內容」，例如「  好感度    ♥♥♥♥♥♥♥♥♥♥  30 / 100」，內容會上下對齊
+void printField(const std::string& label, const std::string& value);
+
+// 回傳愛心條文字，例如「♥♥♥♥♥♥♥♥♥♥  30 / 100」（已累積和未累積用不同顏色）
+std::string heartBar(int value, int max);
+
+// 把文字換成主題中的「強調色／提示色／淡色」（關閉顏色時回傳原本的文字）
+std::string accentText(const std::string& text);
+std::string highlightText(const std::string& text);
+std::string mutedText(const std::string& text);
 
 // 顯示提示並讀入一整行（可以有空白）；輸入結束（例如測試檔讀完）時丟出例外
 std::string readLine(const std::string& prompt) noexcept(false);
@@ -66,5 +75,11 @@ void waitEnter() noexcept(false);
 
 // 讀入 min 到 max 之間的整數；輸入不合法就重新詢問，直到正確為止
 int readNumber(const std::string& prompt, int min, int max) noexcept(false);
+
+// 計算一段文字在終端機上佔幾格（中文全形字佔 2 格，顏色控制碼不佔格）
+int displayWidth(const std::string& text);
+
+// 把一段文字依照寬度切成很多行（遇到 \n 也會換行）
+std::vector<std::string> wrapText(const std::string& text, int width);
 
 #endif

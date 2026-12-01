@@ -50,7 +50,7 @@ void MaleLead::addFamiliarity(int amount)
 
 void MaleLead::showProfile() const
 {
-    cout << "攻略對象  " << this->name << endl;
-    printBar("好感度  ", this->affection, AFFECTION_MAX);
-    cout << "熟悉度    " << this->familiarity << endl;
+    printField("攻略對象", this->name);
+    printField("好感度", heartBar(this->affection, AFFECTION_MAX));
+    printField("熟悉度", to_string(this->familiarity));
 }

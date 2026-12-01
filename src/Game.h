@@ -99,8 +99,11 @@ public:
     Game(const Game& g) = delete;
     Game& operator=(const Game& g) = delete;
 
-    // 從頭到尾跑一次遊戲
-    void run() noexcept(false);
+    // 從頭到尾跑一次遊戲；knownName 是空字串表示第一次玩（會顯示介紹、輸入名字），
+    // 否則表示「再玩一次」，沿用這個名字、直接從選男主開始
+    void run(const std::string& knownName) noexcept(false);
+
+    std::string getPlayerName() const;
 };
 
 #endif

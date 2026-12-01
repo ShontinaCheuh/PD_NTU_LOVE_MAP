@@ -1,5 +1,6 @@
 #include <iostream>
 #include "Player.h"
+#include "ConsoleUI.h"
 using namespace std;
 
 Player::Player(const string& n) : Character(n, "玩家")
@@ -28,15 +29,15 @@ bool Player::hasItem(int itemId) const
 
 void Player::showProfile() const
 {
-    cout << "擁有道具  ";
-    // 若還沒有任何道具，則顯示（無）
+    string list = "";
+    // 若還沒有任何道具，則顯示（無）；否則用頓號把道具名稱串起來
     if(this->items.size() == 0)
-        cout << "（無）";
+        list = "（無）";
     for(int i = 0; i < static_cast<int>(this->items.size()); i++)
     {
         if(i > 0)
-            cout << "、";
-        cout << this->items[i].getName();
+            list = list + "、";
+        list = list + this->items[i].getName();
     }
-    cout << endl;
+    printField("擁有道具", list);
 }

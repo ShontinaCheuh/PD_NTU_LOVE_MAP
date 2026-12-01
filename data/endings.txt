@@ -6,14 +6,15 @@
 #   好感度 <  he_threshold → BE
 #
 # 欄位：
-#   he_threshold  進入 HE 需要的好感度（整數，暫定 20，請依事件分數調整）
+#   he_threshold  進入 HE 需要的好感度（整數，暫定 30，請依事件分數調整；
+#                 目前範本 3 個事件、每個最多 +15，總分最多 45）
 #   he_title      HE 的標題
 #   he_text       HE 的內容，可以寫很多行
 #   be_title      BE 的標題
 #   be_text       BE 的內容，可以寫很多行
 # =====================================================================
 
-he_threshold=20
+he_threshold=30
 
 he_title=待填入
 he_text=待填入
