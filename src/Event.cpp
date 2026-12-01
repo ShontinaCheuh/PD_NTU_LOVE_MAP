@@ -79,12 +79,12 @@ string Event::getStateText() const
 
 void Event::showResult() const
 {
-    printDivider();
+    cout << endl;
     // 若分數不是負的，則顯示好的結果；否則顯示不好的結果
     if(this->score >= 0)
-        printText(this->goodResult);
+        printBox("結果", this->goodResult);
     else
-        printText(this->badResult);
+        printBox("結果", this->badResult);
 }
 
 // =====================================================================
@@ -117,16 +117,17 @@ int ChoiceEvent::play() noexcept(false)
     this->itemFlag = false;
 
     // b. 文本介紹、c. 對話
-    printTitle(this->title);
+    printSection("事件｜" + this->title);
     printText(this->intro);
-    printDivider();
-    printText(this->dialogue);
-    printDivider();
+    cout << endl;
+    printBox("對話", this->dialogue);
 
     // d. 選擇
+    cout << endl;
     for(int i = 0; i < this->optionCount; i++)
-        cout << i + 1 << ". " << this->optionText[i] << endl;
-    int choice = readNumber("請選擇：", 1, this->optionCount);
+        printOption(i + 1, this->optionText[i]);
+    cout << endl;
+    int choice = readNumber("你的選擇：", 1, this->optionCount);
 
     // 按了某個選項：分數 +-；若這個選項會給道具，則把布林值設為 true
     this->score = this->score + this->optionScore[choice - 1];

@@ -1,6 +1,7 @@
 #include <iostream>
 #include "MaleLead.h"
 #include "Config.h"
+#include "ConsoleUI.h"
 using namespace std;
 
 MaleLead::MaleLead(const DataRecord& record)
@@ -49,7 +50,7 @@ void MaleLead::addFamiliarity(int amount)
 
 void MaleLead::showProfile() const
 {
-    cout << "攻略對象：" << this->name << endl;
-    cout << "好感度：" << this->affection << " / " << AFFECTION_MAX << endl;
-    cout << "熟悉度：" << this->familiarity << endl;
+    cout << "攻略對象  " << this->name << endl;
+    printBar("好感度  ", this->affection, AFFECTION_MAX);
+    cout << "熟悉度    " << this->familiarity << endl;
 }

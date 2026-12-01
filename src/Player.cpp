@@ -28,7 +28,7 @@ bool Player::hasItem(int itemId) const
 
 void Player::showProfile() const
 {
-    cout << "目前擁有的道具：";
+    cout << "擁有道具  ";
     // 若還沒有任何道具，則顯示（無）
     if(this->items.size() == 0)
         cout << "（無）";

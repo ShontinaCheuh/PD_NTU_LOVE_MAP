@@ -159,6 +159,7 @@ void Game::checkData() const noexcept(false)
 
 void Game::run() noexcept(false)
 {
+    clearScreen();
     this->showIntro();       // 1. 介紹文字
     this->chooseLead();      // 2. 介紹角色
     this->prepareRoute();
@@ -174,11 +175,12 @@ void Game::run() noexcept(false)
 // 1. 介紹文字
 void Game::showIntro()
 {
-    printTitle(this->title);
-    printText(this->introText);
-    printDivider();
-    printText(this->rulesText);
-    printDivider();
+    printLogo();
+    printHeader(this->title);
+    printBox("遊戲介紹", this->introText);
+    cout << endl;
+    printBox("遊戲規則", this->rulesText);
+    cout << endl;
 
     string name = readLine("輸入名字：");
     // 若玩家什麼都沒輸入，則重新詢問
@@ -186,47 +188,48 @@ void Game::showIntro()
         name = readLine("名字不能空白，請再輸入一次：");
     this->player.setName(name);
 
-    printDivider();
-    cout << name << " 你好！" << endl;
+    cout << endl << name << " 你好！歡迎來到台大。" << endl;
     waitEnter();
 }
 
 // 2. 介紹角色
 void Game::chooseLead()
 {
-    printTitle("角色介紹");
+    printHeader("角色介紹");
     for(int i = 0; i < static_cast<int>(this->leads.size()); i++)
     {
-        cout << i + 1 << ". " << this->leads[i].getName() << endl;
-        printText(this->leads[i].getDescription());
         cout << endl;
+        printOption(i + 1, this->leads[i].getName());
+        printBox("角色敘述", this->leads[i].getDescription());
     }
-    printDivider();
+    cout << endl;
 
     int choice = readNumber("輸入你要的男主：", 1, static_cast<int>(this->leads.size()));
     this->leadIndex = choice - 1;
 
-    printDivider();
-    printText(this->leads[this->leadIndex].getChooseText());
+    cout << endl;
+    printBox("你的選擇", this->leads[this->leadIndex].getChooseText());
     waitEnter();
 }
 
 // 3. 主界面
 void Game::showMainMenu()
 {
-    printTitle("地圖");
+    printHeader("主界面｜玩家 " + this->player.getName());
+    printSection("地圖");
     this->showMap(false);
-    printDivider();
+    printSection("事件清單（已通關 " + to_string(this->countCompleted()) + "/"
+                 + to_string(this->route.size()) + "）");
     this->showEventList();
-    printDivider();
+    printSection("目前狀態");
     this->showStatus();
-    printDivider();
+    cout << endl;
 
     int locationId = this->readLocationId(false);
     Location& place = this->locations[this->findLocationIndex(locationId)];
     Event* event = this->findRouteEvent(locationId);
 
-    printDivider();
+    cout << endl;
     // 若這個地點沒有事件、事件還沒開放或已經通關，則提示後回到主界面
     if(event == nullptr)
     {
@@ -258,8 +261,8 @@ void Game::playEvent(Event* event)
     Location& place = this->locations[this->findLocationIndex(event->getLocationId())];
     MaleLead& lead = this->leads[this->leadIndex];
 
-    printTitle(place.getName());
-    printText(place.getDescription());
+    printHeader(place.getName());
+    printBox("地點", place.getDescription());
 
     // 多型：event 可能是 ChoiceEvent 或之後新增的其他事件，會呼叫到各自的 play()
     int score = event->play();
@@ -269,14 +272,12 @@ void Game::playEvent(Event* event)
     lead.addAffection(score);
     lead.addFamiliarity(FAMILIARITY_PER_EVENT);
 
-    printDivider();
     // 好感度有上下限，所以實際變化可能和分數不同（例如已經是 0 又扣分）
     int change = lead.getAffection() - before;
-    cout << "本次事件分數：" << score << endl;
-    cout << "好感度 " << (change >= 0 ? "+" : "") << change
-         << "（目前 " << lead.getAffection() << "）" << endl;
-    cout << "熟悉度 +" << FAMILIARITY_PER_EVENT
-         << "（目前 " << lead.getFamiliarity() << "）" << endl;
+    printSection("事件結算");
+    cout << "本次分數  " << (score >= 0 ? "+" : "") << score << endl;
+    printBar("好感度    " + string(change >= 0 ? "+" : "") + to_string(change), lead.getAffection(), AFFECTION_MAX);
+    cout << "熟悉度    +" << FAMILIARITY_PER_EVENT << "（目前 " << lead.getFamiliarity() << "）" << endl;
 
     // f. 布林值 -> 道具：若事件觸發了道具、有設定獎勵、玩家還沒有這個道具，則發給玩家
     int itemId = event->getRewardItemId();
@@ -284,8 +285,8 @@ void Game::playEvent(Event* event)
     {
         Item& item = this->items[this->findItemIndex(itemId)];
         this->player.addItem(item);
-        cout << "獲得道具：" << item.getName() << endl;
-        printText(item.getDescription());
+        cout << endl;
+        printBox("獲得道具｜" + item.getName(), item.getDescription());
     }
 
     // g. 標記通關，並開放下一個事件
@@ -297,17 +298,18 @@ void Game::playEvent(Event* event)
 // 5. 所有東西都完成（主界面）
 int Game::showFinalMenu()
 {
-    printTitle("地圖");
+    printHeader("主界面｜所有事件都完成了！");
+    printSection("地圖");
     this->showMap(true);
-    printDivider();
+    printSection("事件清單（已通關 " + to_string(this->countCompleted()) + "/"
+                 + to_string(this->route.size()) + "）");
     this->showEventList();
-    printDivider();
+    printSection("目前狀態");
     this->showStatus();
-    printDivider();
+    cout << endl;
 
     int locationId = this->readLocationId(true);
-    printDivider();
-    cout << "你將進入 " << this->locations[this->findLocationIndex(locationId)].getName() << endl;
+    cout << endl << "你將進入 " << this->locations[this->findLocationIndex(locationId)].getName() << endl;
     waitEnter();
     return locationId;
 }
@@ -318,25 +320,30 @@ void Game::showEnding(int finalLocationId)
     Location& place = this->locations[this->findLocationIndex(finalLocationId)];
     MaleLead& lead = this->leads[this->leadIndex];
 
-    printTitle(place.getName());
-    printText(place.getDescription());
-    printDivider();
-    cout << "結算好感度：" << lead.getAffection() << endl;
+    printHeader(place.getName());
+    printBox("地點", place.getDescription());
+    printSection("結算好感度");
+    printBar("好感度  ", lead.getAffection(), AFFECTION_MAX);
+    cout << endl;
 
     // 分數 -> BE / HE：若好感度達到門檻，則進入 HE，否則進入 BE
     // TODO：之後若要「依好感度進入不同地點」或有更多結局，在這裡擴充
+    printDivider();
     if(lead.getAffection() >= this->heThreshold)
     {
-        printTitle("HE｜" + this->heTitle);
-        printText(this->heText);
+        cout << "   ♥♥♥  HAPPY ENDING  ♥♥♥" << endl;
+        cout << "   " << this->heTitle << endl;
+        printDivider();
+        printBox("結局", this->heText);
     }
     else
     {
-        printTitle("BE｜" + this->beTitle);
-        printText(this->beText);
+        cout << "   ♡  BAD ENDING  ♡" << endl;
+        cout << "   " << this->beTitle << endl;
+        printDivider();
+        printBox("結局", this->beText);
     }
-    printDivider();
-    cout << "遊戲結束，謝謝 " << this->player.getName() << " 遊玩！" << endl;
+    cout << endl << "遊戲結束，謝謝 " << this->player.getName() << " 遊玩！" << endl << endl;
 }
 
 // =====================================================================
@@ -351,9 +358,9 @@ void Game::showMap(bool finalOnly) const
         // 若是事件階段，則只列一般地點；若是全部完成後，則只列最終地點並標 NEW
         if(place.isFinal() == finalOnly)
         {
-            cout << place.getId() << ". " << place.getName();
+            cout << "  [" << place.getId() << "] " << place.getName();
             if(finalOnly)
-                cout << "  NEW";
+                cout << "  ★ NEW";
             cout << endl;
         }
     }
@@ -361,12 +368,20 @@ void Game::showMap(bool finalOnly) const
 
 void Game::showEventList() const
 {
-    cout << "清單（已通關 " << this->countCompleted() << "/" << this->route.size() << "）" << endl;
     for(int i = 0; i < static_cast<int>(this->route.size()); i++)
     {
         Event* e = this->route[i];
         string placeName = this->locations[this->findLocationIndex(e->getLocationId())].getName();
+
+        // 狀態符號：◎ 已通關、★ 可前往、✕ 未開放
+        if(e->getState() == COMPLETED)
+            cout << "  ◎ ";
+        else if(e->getState() == AVAILABLE)
+            cout << "  ★ ";
+        else
+            cout << "  ✕ ";
         cout << i + 1 << ". ";
+
         // 若事件還沒開放，則不顯示標題，保留神秘感
         if(e->getState() == LOCKED)
             cout << "？？？";

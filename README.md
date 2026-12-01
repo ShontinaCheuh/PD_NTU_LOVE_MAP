@@ -9,30 +9,63 @@
 
 ---
 
-## 快速開始
+## 給組員：在自己電腦把遊戲跑起來
 
-在**專案最外層資料夾**（看得到 `src/` 和 `data/` 的那一層）打開終端機：
+### 第一次（只要做一次）
+
+**1. 安裝編譯器和 Git**
+
+| | Mac | Windows |
+|---|---|---|
+| 編譯器 | 打開「終端機」輸入 `xcode-select --install`，跳出視窗按安裝 | 安裝 MinGW-w64（或課堂用的 Dev-C++ 附的 g++），並加入 PATH |
+| Git | 上一步會一起裝好 | 安裝 [Git for Windows](https://git-scm.com/download/win) |
+
+裝好後輸入 `g++ --version`，看到版本號就成功了。
+
+**2. 下載專案**（要先接受 GitHub 的 Collaborator 邀請）
 
 ```bash
-# 編譯：把 src 裡所有 .cpp 一起編譯成一個執行檔 NTULoveMap
-g++ -std=c++17 src/*.cpp -o NTULoveMap
-
-# 執行
-./NTULoveMap
+git clone https://github.com/ShontinaCheuh/PD_NTU_LOVE_MAP.git
+cd PD_NTU_LOVE_MAP
 ```
 
-- Windows（PowerShell 或命令提示字元）：
-  ```
-  g++ -std=c++17 src/*.cpp -o NTULoveMap.exe
-  chcp 65001
-  NTULoveMap.exe
-  ```
-  `chcp 65001` 讓終端機用 UTF-8 顯示中文，不打的話中文可能變亂碼。
-- 編譯器太舊、不支援 C++17 時，可以把 `-std=c++17` 改成 `-std=c++11`，程式兩種都能編譯。
-- 一定要在專案最外層執行，程式才找得到 `data/`；否則會顯示「找不到資料檔」。
+### 每次要測試時
 
-更詳細的步驟（第一次安裝編譯器、git commit / push）見
-[docs/Git與本地測試教學.md](docs/Git與本地測試教學.md)。
+在**專案最外層資料夾**（看得到 `src/` 和 `data/` 的那一層）開終端機：
+
+**Mac**
+```bash
+cd ~/PD_NTU_LOVE_MAP                       # 路徑換成你放專案的位置
+g++ -std=c++17 src/*.cpp -o NTULoveMap     # 編譯（沒有任何輸出就是成功）
+./NTULoveMap                               # 執行
+```
+
+**Windows**（PowerShell）
+```powershell
+cd 你放專案的路徑\PD_NTU_LOVE_MAP
+g++ -std=c++17 src/*.cpp -o NTULoveMap.exe
+.\NTULoveMap.exe
+```
+
+- 每按一次 Enter 會清空畫面、換下一頁。中途想離開就按 `Ctrl + C`。
+- **只改 `data/` 的文字不用重新編譯**，直接重新執行就好；改了 `src/` 的程式才要重新編譯。
+- 一定要在專案最外層執行，程式才找得到 `data/`，否則會顯示「找不到資料檔」。
+- Windows 程式會自動切換成 UTF-8；如果中文仍然是亂碼，先輸入 `chcp 65001` 再執行。
+- 編譯器太舊、不支援 C++17 時，把 `-std=c++17` 改成 `-std=c++11`。
+
+### 改完之後上傳
+
+```bash
+git pull                          # 1. 先拿到大家最新的版本
+                                  # 2. 修改、編譯、從頭玩到結局確認沒問題
+git add .                         # 3. 把修改加入
+git commit -m "說明改了什麼"        # 4. 存成一個版本（只在自己電腦）
+git push                          # 5. 上傳到 GitHub
+```
+
+第一次 push 要登入 GitHub。最簡單的方法：用 VS Code 打開專案，
+左邊「原始檔控制」→「同步變更」，跟著瀏覽器登入即可。
+其他方法、分支與衝突處理見 [docs/Git與本地測試教學.md](docs/Git與本地測試教學.md)。
 
 ---
 

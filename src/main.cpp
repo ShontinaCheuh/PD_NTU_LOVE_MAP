@@ -5,10 +5,13 @@
 #include <iostream>
 #include <stdexcept>
 #include "Game.h"
+#include "ConsoleUI.h"
 using namespace std;
 
 int main()
 {
+    initConsole();   // Windows 終端機改用 UTF-8，中文才不會變亂碼
+
     try
     {
         Game game;     // 建立時會讀取 data/ 中的所有資料
