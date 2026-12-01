@@ -4,7 +4,10 @@
 #include "ConsoleUI.h"
 #include "DataLoader.h"
 #ifdef _WIN32
-#include <windows.h>   // 只有 Windows 才需要：設定終端機編碼與顏色
+#include <windows.h>     // Windows：設定終端機編碼、顏色、取得視窗大小
+#else
+#include <sys/ioctl.h>   // Mac / Linux：取得終端機視窗大小
+#include <unistd.h>
 #endif
 using namespace std;
 
@@ -22,8 +25,9 @@ const bool USE_TRUE_COLOR = true;
 // 是否使用顏色與底色（若終端機出現 ←[38;2 之類的怪字，改成 false 即可）
 const bool USE_COLOR = true;
 
-// 畫面內容的寬度（格數），左邊另外留 MARGIN 的空白；文字超過寬度會自動換行
-const int SCREEN_WIDTH = 68;
+// 畫面內容最寬幾格（左邊另外留 MARGIN 的空白）；文字超過寬度會自動換行。
+// 終端機視窗比較窄時，會自動縮小成視窗能放得下的寬度（見 screenWidth()）
+const int MAX_SCREEN_WIDTH = 68;
 const string MARGIN = "  ";
 
 // 愛心條總共幾格
@@ -185,6 +189,82 @@ static int readPiece(const string& text, size_t& pos, string& piece)
     return charWidth(code);
 }
 
+// 取得終端機視窗大小（幾欄、幾列）；取不到時（例如輸出被導向檔案）用 80 x 24
+static void getTerminalSize(int& columns, int& rows)
+{
+    columns = 80;
+    rows = 24;
+#ifdef _WIN32
+    CONSOLE_SCREEN_BUFFER_INFO info;
+    if(GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &info))
+    {
+        columns = info.srWindow.Right - info.srWindow.Left + 1;
+        rows = info.srWindow.Bottom - info.srWindow.Top + 1;
+    }
+#else
+    struct winsize size;
+    if(ioctl(STDOUT_FILENO, TIOCGWINSZ, &size) == 0 && size.ws_col > 0)
+    {
+        columns = size.ws_col;
+        rows = size.ws_row;
+    }
+#endif
+}
+
+// 一行最多可以塗幾格：Windows 的終端機寫滿最後一格會立刻換行（多出一行空行），所以留最後一格
+static int usableColumns(int columns)
+{
+#ifdef _WIN32
+    return columns - 1;
+#else
+    return columns;
+#endif
+}
+
+// 這次畫面內容要用幾格寬：最多 MAX_SCREEN_WIDTH，視窗太窄時縮小，避免文字超出視窗而跑版
+static int screenWidth()
+{
+    int columns = 0;
+    int rows = 0;
+    getTerminalSize(columns, rows);
+    // 再多留 1 格當安全空間：少數符號（♥、✦、─）在某些終端機會佔 2 格
+    int width = usableColumns(columns) - 1 - static_cast<int>(MARGIN.length());
+    if(width > MAX_SCREEN_WIDTH)
+        width = MAX_SCREEN_WIDTH;
+    if(width < 30)
+        width = 30;
+    return width;
+}
+
+// 一整行底色的空白。
+// 為什麼要自己塗：有些終端機「清空畫面時鋪的底色」和「文字的背景色」會有色差，
+// 所以每一行都先用同樣底色的空白塗滿整行，整個畫面的顏色才會一致。
+static string blankRow()
+{
+    if(!colorEnabled)
+        return "";
+    int columns = 0;
+    int rows = 0;
+    getTerminalSize(columns, rows);
+    return repeatSymbol(" ", usableColumns(columns));
+}
+
+// 先把這一行塗滿底色，再用 \r 讓游標回到行首，接著印出內容。
+// 先塗再寫的好處：就算某個符號的寬度算錯，底色也一定是滿的，文字也不會被擠到下一行
+static void beginLine(const string& content)
+{
+    if(colorEnabled)
+        cout << blankRow() << "\r";
+    cout << content;
+}
+
+// 印出一整行（左邊自動加上 MARGIN），整行都是底色，然後換行
+static void emitLine(const string& content)
+{
+    beginLine(MARGIN + content);
+    cout << "\n";
+}
+
 // 印出很多行，每一行前面加上 firstPrefix（第一行）或 restPrefix（其餘行）
 static void printLines(const string& firstPrefix, const string& restPrefix,
                        const string& text, int width)
@@ -193,28 +273,27 @@ static void printLines(const string& firstPrefix, const string& restPrefix,
     for(int i = 0; i < static_cast<int>(lines.size()); i++)
     {
         if(i == 0)
-            cout << MARGIN << firstPrefix;
+            emitLine(firstPrefix + lines[i]);
         else
-            cout << MARGIN << restPrefix;
-        cout << lines[i] << endl;
+            emitLine(restPrefix + lines[i]);
     }
 }
 
 // 把一行文字置中印出
 static void printCentered(const string& text)
 {
-    int space = (SCREEN_WIDTH - displayWidth(text)) / 2;
+    int space = (screenWidth() - displayWidth(text)) / 2;
     if(space < 0)
         space = 0;
-    cout << MARGIN << repeatSymbol(" ", space) << text << endl;
+    emitLine(repeatSymbol(" ", space) + text);
 }
 
 // 一條兩端有星星的裝飾線：✧ ──────── ✧
 static void printStarLine()
 {
-    cout << MARGIN << paint("✧ ", theme().ornament, false)
-         << paint(repeatSymbol("─", SCREEN_WIDTH - 4), theme().line, false)
-         << paint(" ✧", theme().ornament, false) << endl;
+    emitLine(paint("✧ ", theme().ornament, false)
+             + paint(repeatSymbol("─", screenWidth() - 4), theme().line, false)
+             + paint(" ✧", theme().ornament, false));
 }
 
 // =====================================================================
@@ -303,8 +382,19 @@ void clearScreen()
 {
     if(colorEnabled)
     {
-        // 先設定底色，再清空畫面：終端機會用目前的底色填滿整個畫面
-        cout << baseStyle() << "\033[2J\033[3J\033[H" << flush;
+        // 先清空畫面，再用底色的空白把每一格都塗滿，最後把游標移回左上角
+        int columns = 0;
+        int rows = 0;
+        getTerminalSize(columns, rows);
+        string row = blankRow();
+        cout << baseStyle() << "\033[2J\033[3J\033[H";
+        for(int i = 0; i < rows; i++)
+        {
+            cout << row;
+            if(i < rows - 1)
+                cout << "\n";
+        }
+        cout << "\033[H" << flush;
         return;
     }
 #ifdef _WIN32
@@ -328,25 +418,38 @@ void printLogo()
 /_/ |_/ /_/  \____/  /_____/\____/|___/\___/  /_/  /_/\__,_/ .___/
                                                           /_/)";
 
-    cout << endl;
+    printBlankLine();
     printCentered(paint("⋆      ✦            ✧          ⋆             ✦      ⋆", theme().ornament, false));
-    cout << endl;
-    vector<string> lines = wrapText(logo, SCREEN_WIDTH + 10);
+    printBlankLine();
+    vector<string> lines = wrapText(logo, 1000);   // 只依照換行符號切開，不自動換行
+
+    // 若視窗太窄放不下圖案，則改成顯示一行文字標題，避免圖案被切斷
+    int logoWidth = 0;
     for(int i = 0; i < static_cast<int>(lines.size()); i++)
-        cout << MARGIN << paint(lines[i], theme().accent, true) << endl;
-    cout << endl;
+    {
+        if(displayWidth(lines[i]) > logoWidth)
+            logoWidth = displayWidth(lines[i]);
+    }
+    if(logoWidth > screenWidth())
+        printCentered(paint("N T U   L O V E   M A P", theme().accent, true));
+    else
+    {
+        for(int i = 0; i < static_cast<int>(lines.size()); i++)
+            emitLine(paint(lines[i], theme().accent, true));
+    }
+    printBlankLine();
     printCentered(paint("✧        ⋆          ✦          ⋆        ✧", theme().ornament, false));
 }
 
 void printDivider()
 {
-    cout << MARGIN << paint(repeatSymbol("─", SCREEN_WIDTH), theme().line, false) << endl;
+    emitLine(paint(repeatSymbol("─", screenWidth()), theme().line, false));
 }
 
 void printHeader(const string& title)
 {
     printStarLine();
-    vector<string> lines = wrapText(title, SCREEN_WIDTH - 4);
+    vector<string> lines = wrapText(title, screenWidth() - 4);
     for(int i = 0; i < static_cast<int>(lines.size()); i++)
         printCentered(paint(lines[i], theme().accent, true));
     printStarLine();
@@ -354,39 +457,39 @@ void printHeader(const string& title)
 
 void printSection(const string& title)
 {
-    cout << endl;
+    printBlankLine();
     printLines(paint("◇ ", theme().second, false), "  ",
-               paint(title, theme().second, true), SCREEN_WIDTH - 2);
+               paint(title, theme().second, true), screenWidth() - 2);
 }
 
 void printText(const string& text)
 {
-    printLines("", "", text, SCREEN_WIDTH);
+    printLines("", "", text, screenWidth());
 }
 
 void printBox(const string& label, const string& text)
 {
-    int inner = SCREEN_WIDTH - 4;   // 扣掉左右的「│ 」「 │」
+    int inner = screenWidth() - 4;   // 扣掉左右的「│ 」「 │」
     int labelWidth = displayWidth(label);
-    int topLine = SCREEN_WIDTH - 5 - labelWidth;
+    int topLine = screenWidth() - 5 - labelWidth;
     if(topLine < 1)
         topLine = 1;
 
     // 上框：╭─ 標題 ──────╮
-    cout << MARGIN << paint("╭─ ", theme().muted, false) << paint(label, theme().second, true)
-         << paint(" " + repeatSymbol("─", topLine) + "╮", theme().muted, false) << endl;
+    emitLine(paint("╭─ ", theme().muted, false) + paint(label, theme().second, true)
+             + paint(" " + repeatSymbol("─", topLine) + "╮", theme().muted, false));
 
     // 內容：每行補空白到同樣寬度，右邊框才會對齊
     vector<string> lines = wrapText(text, inner);
     for(int i = 0; i < static_cast<int>(lines.size()); i++)
     {
         int padding = inner - displayWidth(lines[i]);
-        cout << MARGIN << paint("│ ", theme().muted, false) << lines[i]
-             << repeatSymbol(" ", padding) << paint(" │", theme().muted, false) << endl;
+        emitLine(paint("│ ", theme().muted, false) + lines[i]
+                 + repeatSymbol(" ", padding) + paint(" │", theme().muted, false));
     }
 
     // 下框：╰──────────╯
-    cout << MARGIN << paint("╰" + repeatSymbol("─", SCREEN_WIDTH - 2) + "╯", theme().muted, false) << endl;
+    emitLine(paint("╰" + repeatSymbol("─", screenWidth() - 2) + "╯", theme().muted, false));
 }
 
 void printOption(int number, const string& text)
@@ -394,13 +497,13 @@ void printOption(int number, const string& text)
     string marker = "〔" + to_string(number) + "〕";
     int indent = 2 + displayWidth(marker) + 1;
     printLines("  " + paint(marker, theme().highlight, true) + " ", repeatSymbol(" ", indent),
-               text, SCREEN_WIDTH - indent);
+               text, screenWidth() - indent);
 }
 
 void printItem(const string& marker, const string& text)
 {
     int indent = 2 + displayWidth(marker) + 1;
-    printLines("  " + marker + " ", repeatSymbol(" ", indent), text, SCREEN_WIDTH - indent);
+    printLines("  " + marker + " ", repeatSymbol(" ", indent), text, screenWidth() - indent);
 }
 
 void printField(const string& label, const string& value)
@@ -410,7 +513,7 @@ void printField(const string& label, const string& value)
     if(space < 1)
         space = 1;
     string prefix = "  " + paint(label, theme().muted, false) + repeatSymbol(" ", space);
-    printLines(prefix, repeatSymbol(" ", 12), value, SCREEN_WIDTH - 12);
+    printLines(prefix, repeatSymbol(" ", 12), value, screenWidth() - 12);
 }
 
 string heartBar(int value, int max)
@@ -429,6 +532,11 @@ string heartBar(int value, int max)
     return paint(repeatSymbol("♥", filled), theme().second, false)
            + paint(repeatSymbol(empty, BAR_LENGTH - filled), theme().line, false)
            + "  " + to_string(value) + paint(" / " + to_string(max), theme().muted, false);
+}
+
+void printBlankLine()
+{
+    emitLine("");
 }
 
 string accentText(const string& text)
@@ -452,7 +560,8 @@ string mutedText(const string& text)
 
 string readLine(const string& prompt) noexcept(false)
 {
-    cout << MARGIN << paint("✦ ", theme().ornament, false) << prompt << flush;
+    beginLine(MARGIN + paint("✦ ", theme().ornament, false) + prompt);
+    cout << flush;
     string line;
     // 若已經讀不到輸入（例如用測試檔餵輸入時檔案讀完了），則丟出例外結束遊戲，避免無窮迴圈
     if(!getline(cin, line))
@@ -464,9 +573,12 @@ void waitEnter() noexcept(false)
 {
     // 乙女遊戲常見的右下角「▼」：提示玩家按下 Enter 繼續
     string hint = "按 Enter 繼續 ▼";
-    int space = SCREEN_WIDTH - displayWidth(hint);
-    cout << endl << MARGIN << repeatSymbol(" ", space) << paint("按 Enter 繼續 ", theme().highlight, false)
-         << paint("▼", theme().ornament, false) << flush;
+    int space = screenWidth() - displayWidth(hint);
+    printBlankLine();
+    string hintLine = MARGIN + repeatSymbol(" ", space) + paint("按 Enter 繼續 ", theme().highlight, false)
+                      + paint("▼", theme().ornament, false);
+    beginLine(hintLine);
+    cout << flush;
     string line;
     if(!getline(cin, line))
         throw runtime_error("輸入已結束，遊戲中止");
@@ -492,8 +604,8 @@ int readNumber(const string& prompt, int min, int max) noexcept(false)
         // invalid_argument 和 out_of_range 都繼承自 logic_error，所以用一個 catch 就能接住兩種
         catch(const logic_error& e)
         {
-            cout << MARGIN << "  " << paint("請輸入 " + to_string(min) + " 到 " + to_string(max) + " 之間的數字",
-                                            theme().second, false) << endl;
+            emitLine("  " + paint("請輸入 " + to_string(min) + " 到 " + to_string(max) + " 之間的數字",
+                                  theme().second, false));
         }
     }
 }

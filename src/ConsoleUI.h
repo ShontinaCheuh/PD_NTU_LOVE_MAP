@@ -44,6 +44,9 @@ void printHeader(const std::string& title);
 // 頁面中的小節標題，例如「◆ 地圖」
 void printSection(const std::string& title);
 
+// 印出一行空白行（底色會塗滿整行；請用它代替 cout << endl）
+void printBlankLine();
+
 // 印出一段文字；超過畫面寬度會自動換行
 void printText(const std::string& text);
 

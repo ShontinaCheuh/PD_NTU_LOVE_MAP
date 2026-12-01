@@ -78,7 +78,7 @@ string Event::getStateText() const
 
 void Event::showResult() const
 {
-    cout << endl;
+    printBlankLine();
     // 若總分不是負的，則顯示好的結果；否則顯示不好的結果
     if(this->score >= 0)
         printBox("結果", this->goodResult);
@@ -136,7 +136,7 @@ int ChoiceEvent::playScene(int index) noexcept(false)
     const Scene& scene = this->scenes[index];
 
     // c. 對話
-    cout << endl;
+    printBlankLine();
     printBox("對話 " + to_string(index + 1) + "/" + to_string(this->sceneCount), scene.text);
 
     // 若這段沒有選項，則只是對話，分數不變
@@ -144,10 +144,10 @@ int ChoiceEvent::playScene(int index) noexcept(false)
         return 0;
 
     // d. 選擇
-    cout << endl;
+    printBlankLine();
     for(int i = 0; i < scene.optionCount; i++)
         printOption(i + 1, scene.optionText[i]);
-    cout << endl;
+    printBlankLine();
     int choice = readNumber("你的選擇：", 1, scene.optionCount);
 
     // 若這個選項會給道具，則把布林值設為 true

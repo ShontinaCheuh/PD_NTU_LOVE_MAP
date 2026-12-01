@@ -183,9 +183,9 @@ void Game::showIntro()
     printLogo();
     printHeader(this->title);
     printBox("遊戲介紹", this->introText);
-    cout << endl;
+    printBlankLine();
     printBox("遊戲規則", this->rulesText);
-    cout << endl;
+    printBlankLine();
 
     string name = readLine("輸入名字：");
     // 若玩家什麼都沒輸入，則重新詢問
@@ -193,7 +193,7 @@ void Game::showIntro()
         name = readLine("名字不能空白，請再輸入一次：");
     this->player.setName(name);
 
-    cout << endl;
+    printBlankLine();
     printText(accentText(name) + " 你好！歡迎來到台大。");
     waitEnter();
 }
@@ -204,16 +204,16 @@ void Game::chooseLead()
     printHeader("角色介紹");
     for(int i = 0; i < static_cast<int>(this->leads.size()); i++)
     {
-        cout << endl;
+        printBlankLine();
         printOption(i + 1, this->leads[i].getName());
         printBox("角色敘述", this->leads[i].getDescription());
     }
-    cout << endl;
+    printBlankLine();
 
     int choice = readNumber("輸入你要的男主：", 1, static_cast<int>(this->leads.size()));
     this->leadIndex = choice - 1;
 
-    cout << endl;
+    printBlankLine();
     printBox("你的選擇", this->leads[this->leadIndex].getChooseText());
     waitEnter();
 }
@@ -229,13 +229,13 @@ void Game::showMainMenu()
     this->showEventList();
     printSection("目前狀態");
     this->showStatus();
-    cout << endl;
+    printBlankLine();
 
     int locationId = this->readLocationId();
     Location& place = this->locations[this->findLocationIndex(locationId)];
     Event* event = this->findRouteEvent(locationId);
 
-    cout << endl;
+    printBlankLine();
     // 若這個地點沒有事件、事件還沒開放或已經通關，則提示後回到主界面
     if(event == nullptr)
     {
@@ -293,7 +293,7 @@ void Game::playEvent(Event* event)
     {
         Item& item = this->items[this->findItemIndex(itemId)];
         this->player.addItem(item);
-        cout << endl;
+        printBlankLine();
         printBox("獲得道具｜" + item.getName(), item.getDescription());
     }
 
@@ -317,7 +317,7 @@ int Game::showCompletion()
 
     // 目前只有一個最終地點；TODO：之後若要依好感度前往不同地點，在這裡依好感度選擇
     int locationId = this->findFinalLocationId();
-    cout << endl;
+    printBlankLine();
     printText("即將前往 " + this->locations[this->findLocationIndex(locationId)].getName());
     waitEnter();
     return locationId;
@@ -335,7 +335,7 @@ void Game::showFinalLocation(int finalLocationId)
     printField("攻略對象", lead.getName());
     printField("好感度", heartBar(lead.getAffection(), AFFECTION_MAX));
     printField("熟悉度", to_string(lead.getFamiliarity()));
-    cout << endl;
+    printBlankLine();
     printText(mutedText("結算完成，即將進入結局……"));
     waitEnter();
 }
@@ -350,20 +350,20 @@ void Game::showEnding()
     if(lead.getAffection() >= this->heThreshold)
     {
         printHeader("HAPPY ENDING｜" + this->heTitle);
-        cout << endl;
+        printBlankLine();
         printText(this->heText);
     }
     else
     {
         printHeader("BAD ENDING｜" + this->beTitle);
-        cout << endl;
+        printBlankLine();
         printText(this->beText);
     }
-    cout << endl;
+    printBlankLine();
     printDivider();
-    cout << endl;
+    printBlankLine();
     printText("遊戲結束，謝謝 " + accentText(this->player.getName()) + " 遊玩！");
-    cout << endl;
+    printBlankLine();
 }
 
 // =====================================================================

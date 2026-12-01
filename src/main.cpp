@@ -25,10 +25,10 @@ int main()
             game.run(playerName);
             playerName = game.getPlayerName();   // 記住名字，再玩一次時不用重新輸入
 
-            cout << endl;
+            printBlankLine();
             printOption(1, "再玩一次（可以選擇其他男主角）");
             printOption(2, "離開遊戲");
-            cout << endl;
+            printBlankLine();
             playAgain = (readNumber("你的選擇：", 1, 2) == 1);
             if(playAgain)
                 clearScreen();
