@@ -51,7 +51,7 @@ g++ -std=c++17 src/*.cpp -o NTULoveMap.exe
 - **只改 `data/` 的文字不用重新編譯**，直接重新執行就好；改了 `src/` 的程式才要重新編譯。
 - 一定要在專案最外層執行，程式才找得到 `data/`，否則會顯示「找不到資料檔」。
 - Windows 程式會自動切換成 UTF-8；如果中文仍然是亂碼，先輸入 `chcp 65001` 再執行。建議用「Windows 終端機」（Windows Terminal）執行，顏色最完整。
-- 畫面配色在 `src/ConsoleUI.cpp` 最上方：`THEME = 1` 星夜（深色，預設）、`THEME = 2` 粉霧（淺色）。
+- 畫面配色在 `src/ConsoleUI.cpp` 最上方：`THEME = 2` 粉霧（淺色，預設）、`THEME = 1` 星夜（深色）。
   如果某台電腦顏色怪怪的，把 `USE_TRUE_COLOR` 改成 `false`；出現 `←[38;2` 之類的怪字，把 `USE_COLOR` 改成 `false`。
 - 編譯器太舊、不支援 C++17 時，把 `-std=c++17` 改成 `-std=c++11`。
 

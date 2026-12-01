@@ -12,8 +12,8 @@ using namespace std;
 // 外觀設定：想調整畫面只要改這裡
 // =====================================================================
 
-// 配色主題：1 = 星夜（深靛藍＋香檳金，預設）、2 = 粉霧（淺粉＋玫瑰）
-const int THEME = 1;
+// 配色主題：1 = 星夜（深靛藍＋香檳金）、2 = 粉霧（淺粉＋玫瑰＋半透明星夜藍，預設）
+const int THEME = 2;
 
 // 是否使用 24 位元真彩色。若某台電腦顏色怪怪的（例如底色變成亮藍色），
 // 改成 false 會改用 256 色（顏色比較不細緻，但所有終端機都支援）
@@ -49,6 +49,7 @@ struct ColorTheme
     Color accent;       // 主色：標題、星星裝飾
     Color second;       // 輔助色：小節標題、愛心
     Color highlight;    // 提示色：選項號碼、可前往的事件
+    Color ornament;     // 裝飾色：星星、輸入提示、「按 Enter 繼續 ▼」
     Color muted;        // 淡色：框線、未開放、說明文字
     Color line;         // 分隔線、空的愛心
 };
@@ -61,18 +62,20 @@ const ColorTheme STARRY_NIGHT =
     {217, 185, 122, 180},   // 主色   香檳金
     {215, 166, 195, 182},   // 輔助   霧玫瑰
     {240, 212, 155, 222},   // 提示   淺金
+    {217, 185, 122, 180},   // 裝飾   香檳金
     {138, 139, 168, 103},   // 淡色   灰紫
     { 74,  77, 110,  60}    // 線條   深灰藍
 };
 
-// 粉霧：參考《戀與製作人》的柔粉＋淡紫
+// 粉霧：參考《戀與製作人》的柔粉＋淡紫，小裝飾用半透明的星夜靛藍（不用黃色）
 const ColorTheme PINK_MIST =
 {
     {247, 238, 242, 255},   // 底色   淡粉白
     { 74,  59,  79, 238},   // 文字   深紫灰
     {185, 101, 138, 132},   // 主色   玫瑰
     {140, 122, 174, 103},   // 輔助   薰衣草
-    {192, 138,  78, 137},   // 提示   琥珀金
+    {110, 116, 153,  60},   // 提示   星夜藍（選項號碼要清楚，所以深一點）
+    {154, 156, 192, 146},   // 裝飾   半透明星夜藍
     {156, 143, 163, 246},   // 淡色   灰粉
     {220, 199, 211, 188}    // 線條   淡粉灰
 };
@@ -209,9 +212,9 @@ static void printCentered(const string& text)
 // 一條兩端有星星的裝飾線：✧ ──────── ✧
 static void printStarLine()
 {
-    cout << MARGIN << paint("✧ ", theme().accent, false)
+    cout << MARGIN << paint("✧ ", theme().ornament, false)
          << paint(repeatSymbol("─", SCREEN_WIDTH - 4), theme().line, false)
-         << paint(" ✧", theme().accent, false) << endl;
+         << paint(" ✧", theme().ornament, false) << endl;
 }
 
 // =====================================================================
@@ -326,13 +329,13 @@ void printLogo()
                                                           /_/)";
 
     cout << endl;
-    printCentered(paint("⋆      ✦            ✧          ⋆             ✦      ⋆", theme().muted, false));
+    printCentered(paint("⋆      ✦            ✧          ⋆             ✦      ⋆", theme().ornament, false));
     cout << endl;
     vector<string> lines = wrapText(logo, SCREEN_WIDTH + 10);
     for(int i = 0; i < static_cast<int>(lines.size()); i++)
         cout << MARGIN << paint(lines[i], theme().accent, true) << endl;
     cout << endl;
-    printCentered(paint("✧        ⋆          ✦          ⋆        ✧", theme().muted, false));
+    printCentered(paint("✧        ⋆          ✦          ⋆        ✧", theme().ornament, false));
 }
 
 void printDivider()
@@ -449,7 +452,7 @@ string mutedText(const string& text)
 
 string readLine(const string& prompt) noexcept(false)
 {
-    cout << MARGIN << paint("✦ ", theme().accent, false) << prompt << flush;
+    cout << MARGIN << paint("✦ ", theme().ornament, false) << prompt << flush;
     string line;
     // 若已經讀不到輸入（例如用測試檔餵輸入時檔案讀完了），則丟出例外結束遊戲，避免無窮迴圈
     if(!getline(cin, line))
@@ -462,7 +465,8 @@ void waitEnter() noexcept(false)
     // 乙女遊戲常見的右下角「▼」：提示玩家按下 Enter 繼續
     string hint = "按 Enter 繼續 ▼";
     int space = SCREEN_WIDTH - displayWidth(hint);
-    cout << endl << MARGIN << repeatSymbol(" ", space) << paint(hint, theme().accent, false) << flush;
+    cout << endl << MARGIN << repeatSymbol(" ", space) << paint("按 Enter 繼續 ", theme().highlight, false)
+         << paint("▼", theme().ornament, false) << flush;
     string line;
     if(!getline(cin, line))
         throw runtime_error("輸入已結束，遊戲中止");
