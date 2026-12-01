@@ -1,0 +1,84 @@
+# =====================================================================
+# events.txt：在地點發生的事件（負責人：魏；事件機制擴充：沈）
+#
+# 每個事件以「id=」開頭，id 是整數代號，不能重複。
+# 事件會依照這個檔案中的「順序」一個一個開放：完成第一個才開放第二個。
+#
+# 欄位：
+#   id        事件代號（整數）
+#   lead      屬於哪位男主角（characters.txt 的 id）
+#   location  在哪個地點發生（locations.txt 的 id，不能是最終地點）
+#   type      事件種類，目前只有 choice（選選項），不寫也可以
+#   title     事件標題
+#   intro     文本介紹（初步架構 4.b），可以寫很多行
+#   dialogue  對話（初步架構 4.c），可以寫很多行
+#   option1   選項 1 的文字（最多 3 個選項，至少 1 個；不需要第 3 個就整組刪掉）
+#   score1    選了選項 1 分數加減多少（整數，可以是負數），會直接加到好感度
+#   item1     選了選項 1 是否獲得道具：1 = 是，0 = 否
+#   （option2/score2/item2、option3/score3/item3 同上）
+#   good      分數 >= 0 時顯示的結果文字
+#   bad       分數 < 0 時顯示的結果文字
+#   reward    選到 item=1 的選項時獲得的道具（items.txt 的 id），0 = 沒有道具
+#
+# 下面的分數都是暫定數字，請依劇情調整。
+# =====================================================================
+
+id=1
+lead=1
+location=1
+type=choice
+title=待填入
+intro=待填入
+dialogue=待填入
+option1=待填入
+score1=10
+item1=1
+option2=待填入
+score2=5
+item2=0
+option3=待填入
+score3=-5
+item3=0
+good=待填入
+bad=待填入
+reward=1
+
+id=2
+lead=1
+location=2
+type=choice
+title=待填入
+intro=待填入
+dialogue=待填入
+option1=待填入
+score1=10
+item1=0
+option2=待填入
+score2=5
+item2=0
+option3=待填入
+score3=-5
+item3=0
+good=待填入
+bad=待填入
+reward=0
+
+id=3
+lead=1
+location=3
+type=choice
+title=待填入
+intro=待填入
+dialogue=待填入
+option1=待填入
+score1=10
+item1=0
+option2=待填入
+score2=5
+item2=0
+option3=待填入
+score3=-5
+item3=0
+good=待填入
+bad=待填入
+reward=0

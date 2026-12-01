@@ -66,3 +66,9 @@ vcpkg_installed/
 # test output & cache
 Testing/
 .cache/
+
+# NTU Love Map：編譯出來的執行檔（Mac/Linux 沒有副檔名）
+NTULoveMap
+
+# macOS 系統檔
+.DS_Store
