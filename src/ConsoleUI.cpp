@@ -32,6 +32,9 @@ const bool USE_COLOR = true;
 const int MAX_SCREEN_WIDTH = 160;
 const string MARGIN = "  ";
 
+// 畫面寬度至少要有幾格，主界面才分成左右兩欄（不夠寬就維持一欄，避免擠在一起）
+const int TWO_COLUMN_MIN_WIDTH = 100;
+
 // 好感度進度條總共幾格
 const int BAR_LENGTH = 20;
 
@@ -224,8 +227,16 @@ static int usableColumns(int columns)
 }
 
 // 這次畫面內容要用幾格寬：最多 MAX_SCREEN_WIDTH，視窗太窄時縮小，避免文字超出視窗而跑版
+// 分兩欄時，暫時把「畫面寬度」改成某一欄的寬度（0 表示不改）
+static int widthOverride = 0;
+
+// 分兩欄時，元件不直接印出，而是把每一行存進這裡，最後再左右合併印出（nullptr 表示直接印出）
+static vector<string>* captureLines = nullptr;
+
 static int screenWidth()
 {
+    if(widthOverride > 0)
+        return widthOverride;
     int columns = 0;
     int rows = 0;
     getTerminalSize(columns, rows);
@@ -263,6 +274,12 @@ static void beginLine(const string& content)
 // 印出一整行（左邊自動加上 MARGIN），整行都是底色，然後換行
 static void emitLine(const string& content)
 {
+    // 若正在收集某一欄的內容，則先存起來，不印出
+    if(captureLines != nullptr)
+    {
+        captureLines->push_back(content);
+        return;
+    }
     beginLine(MARGIN + content);
     cout << "\n";
 }
@@ -369,7 +386,10 @@ enum PageItemKind
     ITEM_FIELD,     // 欄位名稱＋內容
     ITEM_BLANK,     // 空行
     ITEM_NOTE,      // 輸入錯誤的提示
-    ITEM_ANSWER     // 已經回答完的輸入（提示＋玩家輸入的內容）
+    ITEM_ANSWER,    // 已經回答完的輸入（提示＋玩家輸入的內容）
+    ITEM_COLUMNS_BEGIN,   // 兩欄區塊開始（後面的元件放左欄）
+    ITEM_COLUMNS_NEXT,    // 換到右欄
+    ITEM_COLUMNS_END      // 兩欄區塊結束
 };
 
 // 畫過的一個元件；text1、text2、number 依種類存放需要的資料
@@ -386,6 +406,7 @@ static bool waitingInput = false;    // 現在是否正在等玩家輸入
 static bool waitingEnter = false;    // 等的是「按 Enter 繼續」還是一般輸入
 static string waitingPrompt = "";    // 一般輸入的提示文字
 static bool interactive = false;     // 是否是真的終端機（用檔案餵輸入測試時不需要偵測視窗大小）
+static bool collecting = false;      // 是否在兩欄區塊中（區塊中的元件先記下來，結束時一起畫）
 
 // 記下一個元件
 static void record(PageItemKind kind, const string& text1, const string& text2, int number)
@@ -562,6 +583,102 @@ static void drawPageItem(const PageItem& item)
         case ITEM_BLANK:   drawBlank(); break;
         case ITEM_NOTE:    drawNote(item.text1); break;
         case ITEM_ANSWER:  drawAnswer(item.text1, item.text2); break;
+        default:           break;   // 兩欄區塊的標記由 drawPage() 處理
+    }
+}
+
+// 把一段已經上色的文字補空白到 width 格（左欄每行補到一樣寬，右欄才會對齊）
+static string padRight(const string& text, int width)
+{
+    int space = width - displayWidth(text);
+    if(space < 0)
+        space = 0;
+    return text + repeatSymbol(" ", space);
+}
+
+// 畫出兩欄區塊：pageLog[begin] 是開始標記、[next] 是換欄標記、[end] 是結束標記
+static void drawColumns(int begin, int next, int end)
+{
+    int width = screenWidth();
+
+    // 若畫面不夠寬，則維持一欄：左欄的元件畫完接著畫右欄的元件
+    if(width < TWO_COLUMN_MIN_WIDTH)
+    {
+        for(int i = begin + 1; i < end; i++)
+            drawPageItem(pageLog[i]);
+        return;
+    }
+
+    // 決定兩欄寬度：右欄（狀態）至少 46 格，放得下好感度進度條；中間留 5 格放分隔線
+    const int GAP = 5;
+    int rightWidth = (width - GAP) * 2 / 5;
+    if(rightWidth < 46)
+        rightWidth = 46;
+    int leftWidth = width - GAP - rightWidth;
+
+    // 分別把左欄、右欄的元件「畫」進兩份暫存的行裡
+    vector<string> left;
+    vector<string> right;
+    widthOverride = leftWidth;
+    captureLines = &left;
+    for(int i = begin + 1; i < next; i++)
+        drawPageItem(pageLog[i]);
+    widthOverride = rightWidth;
+    captureLines = &right;
+    for(int i = next + 1; i < end; i++)
+        drawPageItem(pageLog[i]);
+    widthOverride = 0;
+    captureLines = nullptr;
+
+    // 一行一行左右合併印出，中間用一條淡色直線分隔
+    int rowCount = static_cast<int>(left.size());
+    if(static_cast<int>(right.size()) > rowCount)
+        rowCount = static_cast<int>(right.size());
+    string separator = "  " + paint("│", theme().line, false) + "  ";
+    for(int i = 0; i < rowCount; i++)
+    {
+        string leftPart = "";
+        string rightPart = "";
+        if(i < static_cast<int>(left.size()))
+            leftPart = left[i];
+        if(i < static_cast<int>(right.size()))
+            rightPart = right[i];
+        emitLine(padRight(leftPart, leftWidth) + separator + rightPart);
+    }
+}
+
+// 依照紀錄畫出 pageLog 中從 from 開始的所有元件（遇到兩欄區塊就整塊一起畫）
+static void drawPage(int from)
+{
+    int i = from;
+    while(i < static_cast<int>(pageLog.size()))
+    {
+        if(pageLog[i].kind != ITEM_COLUMNS_BEGIN)
+        {
+            drawPageItem(pageLog[i]);
+            i++;
+            continue;
+        }
+        // 找出這個兩欄區塊的換欄標記和結束標記
+        int next = i;
+        int end = i;
+        for(int j = i + 1; j < static_cast<int>(pageLog.size()); j++)
+        {
+            if(pageLog[j].kind == ITEM_COLUMNS_NEXT && next == i)
+                next = j;
+            if(pageLog[j].kind == ITEM_COLUMNS_END)
+            {
+                end = j;
+                break;
+            }
+        }
+        // 若區塊還沒結束（理論上不會發生），則先不畫
+        if(end == i)
+            return;
+        if(next == i)
+            next = end;
+        drawColumns(i, next, end);
+        i = end + 1;
     }
 }
 
@@ -599,8 +716,7 @@ static void paintBackground()
 static void redrawPage()
 {
     paintBackground();
-    for(int i = 0; i < static_cast<int>(pageLog.size()); i++)
-        drawPageItem(pageLog[i]);
+    drawPage(0);
     if(waitingInput)
     {
         if(waitingEnter)
@@ -657,64 +773,85 @@ void clearScreen()
 // 畫面元件（對外的函式：先記下來，再畫出來）
 // =====================================================================
 
+// 記下一個元件並畫出來；若在兩欄區塊中，則先只記下來，等區塊結束再一起畫
+static void addItem(PageItemKind kind, const string& text1, const string& text2, int number)
+{
+    record(kind, text1, text2, number);
+    if(!collecting)
+        drawPageItem(pageLog.back());
+}
+
 void printLogo()
 {
-    record(ITEM_LOGO, "", "", 0);
-    drawLogo();
+    addItem(ITEM_LOGO, "", "", 0);
 }
 
 void printDivider()
 {
-    record(ITEM_DIVIDER, "", "", 0);
-    drawDivider();
+    addItem(ITEM_DIVIDER, "", "", 0);
 }
 
 void printHeader(const string& title)
 {
-    record(ITEM_HEADER, title, "", 0);
-    drawHeader(title);
+    addItem(ITEM_HEADER, title, "", 0);
 }
 
 void printSection(const string& title)
 {
-    record(ITEM_SECTION, title, "", 0);
-    drawSection(title);
+    addItem(ITEM_SECTION, title, "", 0);
 }
 
 void printText(const string& text)
 {
-    record(ITEM_TEXT, text, "", 0);
-    drawText(text);
+    addItem(ITEM_TEXT, text, "", 0);
 }
 
 void printBox(const string& label, const string& text)
 {
-    record(ITEM_BOX, label, text, 0);
-    drawBox(label, text);
+    addItem(ITEM_BOX, label, text, 0);
 }
 
 void printOption(int number, const string& text)
 {
-    record(ITEM_OPTION, text, "", number);
-    drawOption(number, text);
+    addItem(ITEM_OPTION, text, "", number);
 }
 
 void printItem(const string& marker, const string& text)
 {
-    record(ITEM_LIST, marker, text, 0);
-    drawListItem(marker, text);
+    addItem(ITEM_LIST, marker, text, 0);
 }
 
 void printField(const string& label, const string& value)
 {
-    record(ITEM_FIELD, label, value, 0);
-    drawField(label, value);
+    addItem(ITEM_FIELD, label, value, 0);
 }
 
 void printBlankLine()
 {
-    record(ITEM_BLANK, "", "", 0);
-    drawBlank();
+    addItem(ITEM_BLANK, "", "", 0);
+}
+
+void beginTwoColumns()
+{
+    record(ITEM_COLUMNS_BEGIN, "", "", 0);
+    collecting = true;
+}
+
+void nextColumn()
+{
+    record(ITEM_COLUMNS_NEXT, "", "", 0);
+}
+
+void endTwoColumns()
+{
+    // 從最後一個「開始」標記起，把整個兩欄區塊畫出來
+    int begin = static_cast<int>(pageLog.size()) - 1;
+    while(begin >= 0 && pageLog[begin].kind != ITEM_COLUMNS_BEGIN)
+        begin--;
+    record(ITEM_COLUMNS_END, "", "", 0);
+    collecting = false;
+    if(begin >= 0)
+        drawPage(begin);
 }
 
 string heartBar(int value, int max)

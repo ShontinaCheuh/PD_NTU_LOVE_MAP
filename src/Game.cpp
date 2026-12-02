@@ -222,13 +222,18 @@ void Game::chooseLead()
 void Game::showMainMenu()
 {
     printHeader("主界面｜玩家 " + this->player.getName());
+
+    // 畫面夠寬時分成兩欄：左欄是要互動的地圖與事件，右欄是參考用的目前狀態
+    beginTwoColumns();
     printSection("地圖");
     this->showMap(false);
     printSection("事件清單（已通關 " + to_string(this->countCompleted()) + "/"
                  + to_string(this->route.size()) + "）");
     this->showEventList();
+    nextColumn();
     printSection("目前狀態");
     this->showStatus();
+    endTwoColumns();
     printBlankLine();
 
     int locationId = this->readLocationId();
@@ -307,13 +312,18 @@ void Game::playEvent(Event* event)
 int Game::showCompletion()
 {
     printHeader("所有事件都完成了！");
+
+    // 和主界面一樣：畫面夠寬時分成兩欄
+    beginTwoColumns();
+    printSection("地圖上出現了新的地點");
+    this->showMap(true);
     printSection("事件清單（已通關 " + to_string(this->countCompleted()) + "/"
                  + to_string(this->route.size()) + "）");
     this->showEventList();
+    nextColumn();
     printSection("目前狀態");
     this->showStatus();
-    printSection("地圖上出現了新的地點");
-    this->showMap(true);
+    endTwoColumns();
 
     // 目前只有一個最終地點；TODO：之後若要依好感度前往不同地點，在這裡依好感度選擇
     int locationId = this->findFinalLocationId();

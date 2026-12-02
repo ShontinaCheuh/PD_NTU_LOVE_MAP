@@ -65,6 +65,12 @@ void printField(const std::string& label, const std::string& value);
 // 回傳好感度文字，分成兩欄：數值「 30 / 100」和進度條「♥ ██████░░░░░░░░░░░░░░」
 std::string heartBar(int value, int max);
 
+// 兩欄排版：beginTwoColumns() 之後印的元件放左欄，nextColumn() 之後放右欄，
+// endTwoColumns() 時左右並排畫出。畫面不夠寬時自動改成一欄（左欄內容在上、右欄在下）
+void beginTwoColumns();
+void nextColumn();
+void endTwoColumns();
+
 // 把文字換成主題中的「強調色／提示色／淡色」（關閉顏色時回傳原本的文字）
 std::string accentText(const std::string& text);
 std::string highlightText(const std::string& text);
