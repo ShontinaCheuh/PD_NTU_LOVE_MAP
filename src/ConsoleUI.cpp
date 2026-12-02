@@ -329,37 +329,113 @@ int displayWidth(const string& text)
     return width;
 }
 
+// 是否是英文單字中的字元（英文字母、數字，以及檔名、網址常見的 . _ - / ' 等）；
+// 兩個這種字元之間不可以斷行，英文單字和檔名才不會被切成兩半
+static bool isWordChar(const string& piece)
+{
+    if(piece.length() != 1)
+        return false;
+    char c = piece[0];
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+           || c == '.' || c == '_' || c == '-' || c == '/' || c == '\'';
+}
+
 vector<string> wrapText(const string& text, int width)
 {
     vector<string> lines;
-    string current = "";
-    int currentWidth = 0;
+    string current = "";      // 目前這一行的內容
+    int currentWidth = 0;     // 目前這一行佔幾格
+    string activeStyle = "";  // 目前生效中的顏色控制碼（換行後要在下一行開頭補上，顏色才會延續）
+
+    // 這一行中「最後一個可以斷行的位置」：英文單字太長放不下時，從這裡整個單字移到下一行
+    size_t breakPos = 0;
+    int breakWidth = 0;
+    string breakStyle = "";
+    bool previousIsWord = false;
+
     size_t pos = 0;
     string piece;
-
     while(pos < text.length())
     {
         // 若遇到換行符號，則結束目前這一行
         if(text[pos] == '\n')
         {
             lines.push_back(current);
-            current = "";
+            current = activeStyle;
             currentWidth = 0;
+            breakPos = 0;
+            previousIsWord = false;
             pos++;
             continue;
         }
+
         int w = readPiece(text, pos, piece);
+
+        // 若是顏色控制碼，則記住目前的顏色，直接接在後面（不佔格）
+        if(w == 0 && piece.length() > 0 && piece[0] == 27)
+        {
+            if(piece == "\033[0m")
+                activeStyle = piece;
+            else
+                activeStyle = activeStyle + piece;
+            current = current + piece;
+            continue;
+        }
+
+        bool isWord = isWordChar(piece);
+        // 若前一個字和這個字不是同一個英文單字，則這裡可以斷行
+        if(!(previousIsWord && isWord))
+        {
+            breakPos = current.length();
+            breakWidth = currentWidth;
+            breakStyle = activeStyle;
+        }
+
         // 若再加這個字會超過寬度，則先換行
         if(currentWidth + w > width && currentWidth > 0)
         {
-            lines.push_back(current);
-            current = "";
-            currentWidth = 0;
+            // 若正在一個英文單字中間，而且這個單字前面有可以斷行的地方，則把整個單字移到下一行
+            if(previousIsWord && isWord && breakWidth > 0)
+            {
+                lines.push_back(current.substr(0, breakPos));
+                current = breakStyle + current.substr(breakPos);
+                currentWidth = currentWidth - breakWidth;
+            }
+            else
+            {
+                lines.push_back(current);
+                current = activeStyle;
+                currentWidth = 0;
+            }
+            breakPos = 0;
+            breakWidth = 0;
+            // 若移下來的單字加上這個字還是太長（單字比整行還長），則只好從單字中間斷開
+            if(currentWidth + w > width && currentWidth > 0)
+            {
+                lines.push_back(current);
+                current = activeStyle;
+                currentWidth = 0;
+            }
+            // 若新的一行開頭是斷行留下的空白，則不要（行首不留空白比較整齊）
+            if(piece == " " && currentWidth == 0)
+            {
+                previousIsWord = false;
+                continue;
+            }
         }
+
         current = current + piece;
         currentWidth = currentWidth + w;
+        previousIsWord = isWord;
     }
     lines.push_back(current);
+
+    // 每一行結尾都恢復成基本樣式，避免顏色延伸到同一行右邊的其他內容（例如兩欄的右欄）
+    if(colorEnabled)
+    {
+        for(int i = 0; i < static_cast<int>(lines.size()); i++)
+            lines[i] = lines[i] + baseStyle();
+    }
     return lines;
 }
 
@@ -601,11 +677,13 @@ static void drawColumns(int begin, int next, int end)
 {
     int width = screenWidth();
 
-    // 若畫面不夠寬，則維持一欄：左欄的元件畫完接著畫右欄的元件
+    // 若畫面不夠寬，則維持一欄：左欄的元件畫完接著畫右欄的元件，最後一樣用星形線收尾
     if(width < TWO_COLUMN_MIN_WIDTH)
     {
         for(int i = begin + 1; i < end; i++)
             drawPageItem(pageLog[i]);
+        drawBlank();
+        printStarLine();
         return;
     }
 
@@ -645,6 +723,11 @@ static void drawColumns(int begin, int next, int end)
             rightPart = right[i];
         emitLine(padRight(leftPart, leftWidth) + separator + rightPart);
     }
+
+    // 下方用和頁首一樣的星形線收尾：頁首線、中間直線、這條線組成「工」字形，
+    // 把兩欄區塊和下面的輸入區分開
+    emitLine(padRight("", leftWidth) + separator);
+    printStarLine();
 }
 
 // 依照紀錄畫出 pageLog 中從 from 開始的所有元件（遇到兩欄區塊就整塊一起畫）
