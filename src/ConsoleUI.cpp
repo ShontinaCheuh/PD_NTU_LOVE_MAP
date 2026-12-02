@@ -25,13 +25,14 @@ const bool USE_TRUE_COLOR = true;
 // 是否使用顏色與底色（若終端機出現 ←[38;2 之類的怪字，改成 false 即可）
 const bool USE_COLOR = true;
 
-// 畫面內容最寬幾格（左邊另外留 MARGIN 的空白）；文字超過寬度會自動換行。
-// 終端機視窗比較窄時，會自動縮小成視窗能放得下的寬度（見 screenWidth()）
-const int MAX_SCREEN_WIDTH = 68;
+// 畫面內容的寬度：跟著終端機視窗寬度走（左右各留 MARGIN 的空白），
+// 視窗拉寬，文字和框框就跟著變寬，畫面比較不會拉得很長。
+// 視窗非常寬時最多 MAX_SCREEN_WIDTH 格，太長的一行不好閱讀（想更寬可以調大）
+const int MAX_SCREEN_WIDTH = 160;
 const string MARGIN = "  ";
 
-// 愛心條總共幾格
-const int BAR_LENGTH = 10;
+// 好感度進度條總共幾格
+const int BAR_LENGTH = 20;
 
 // 按 Enter 後是否清空畫面（除錯時想保留之前的畫面，可以改成 false）
 const bool CLEAR_ON_ENTER = true;
@@ -227,8 +228,8 @@ static int screenWidth()
     int columns = 0;
     int rows = 0;
     getTerminalSize(columns, rows);
-    // 再多留 1 格當安全空間：少數符號（♥、✦、─）在某些終端機會佔 2 格
-    int width = usableColumns(columns) - 1 - static_cast<int>(MARGIN.length());
+    // 左右各扣掉 MARGIN，再多留 1 格當安全空間（少數符號在某些終端機會佔 2 格）
+    int width = usableColumns(columns) - 1 - 2 * static_cast<int>(MARGIN.length());
     if(width > MAX_SCREEN_WIDTH)
         width = MAX_SCREEN_WIDTH;
     if(width < 30)
@@ -411,12 +412,14 @@ void clearScreen()
 void printLogo()
 {
     // R"( ... )" 是 C++11 的原始字串，裡面的反斜線不用寫成 \\，圖案才不會跑掉
-    string logo = R"(    _   __________  __   __                       __  ___
-   / | / /_  __/ / / /  / /   ____ _   _____     /  |/  /___ _____
-  /  |/ / / / / / / /  / /   / __ \ | / / _ \   / /|_/ / __ `/ __ \
- / /|  / / / / /_/ /  / /___/ /_/ / |/ /  __/  / /  / / /_/ / /_/ /
-/_/ |_/ /_/  \____/  /_____/\____/|___/\___/  /_/  /_/\__,_/ .___/
-                                                          /_/)";
+    string logo = R"( _   _ _______ _    _   _                      __  __
+| \ | |__   __| |  | | | |                    |  \/  |
+|  \| |  | |  | |  | | | |     _____   _____  | \  / | __ _ _ __
+| . ` |  | |  | |  | | | |    / _ \ \ / / _ \ | |\/| |/ _` | '_ \
+| |\  |  | |  | |__| | | |___| (_) \ V /  __/ | |  | | (_| | |_) |
+|_| \_|  |_|   \____/  |______\___/ \_/ \___| |_|  |_|\__,_| .__/
+                                                           | |
+                                                           |_|)";
 
     printBlankLine();
     printCentered(paint("⋆      ✦            ✧          ⋆             ✦      ⋆", theme().ornament, false));
@@ -434,8 +437,10 @@ void printLogo()
         printCentered(paint("N T U   L O V E   M A P", theme().accent, true));
     else
     {
+        // 整個圖案當成一塊置中（每行前面補一樣多的空白，圖案才不會歪掉）
+        string indent = repeatSymbol(" ", (screenWidth() - logoWidth) / 2);
         for(int i = 0; i < static_cast<int>(lines.size()); i++)
-            emitLine(paint(lines[i], theme().accent, true));
+            emitLine(indent + paint(lines[i], theme().accent, true));
     }
     printBlankLine();
     printCentered(paint("✧        ⋆          ✦          ⋆        ✧", theme().ornament, false));
@@ -527,11 +532,15 @@ string heartBar(int value, int max)
     if(filled > BAR_LENGTH)
         filled = BAR_LENGTH;
 
-    // 有顏色時：玫瑰色愛心是已累積、線條色愛心是還沒累積；沒有顏色時用 ♥ 和 ♡ 區分
-    string empty = colorEnabled ? "♥" : "♡";
-    return paint(repeatSymbol("♥", filled), theme().second, false)
-           + paint(repeatSymbol(empty, BAR_LENGTH - filled), theme().line, false)
-           + "  " + to_string(value) + paint(" / " + to_string(max), theme().muted, false);
+    // 第一欄：數值，靠右對齊成固定寬度（例如「 30 / 100」），後面的進度條才會上下對齊
+    string number = to_string(value);
+    string numberColumn = repeatSymbol(" ", 3 - static_cast<int>(number.length())) + number
+                          + paint(" / " + to_string(max), theme().muted, false);
+
+    // 第二欄：進度條。█ 是已累積（玫瑰色）、░ 是還沒累積（淡色）；方塊比愛心大、各種字型都清楚
+    return numberColumn + "   " + paint("♥ ", theme().accent, false)
+           + paint(repeatSymbol("█", filled), theme().accent, false)
+           + paint(repeatSymbol("░", BAR_LENGTH - filled), theme().line, false);
 }
 
 void printBlankLine()
