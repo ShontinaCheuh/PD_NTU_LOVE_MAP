@@ -4,9 +4,10 @@
 #include "ConsoleUI.h"
 #include "DataLoader.h"
 #ifdef _WIN32
-#include <windows.h>     // Windows：設定終端機編碼、顏色、取得視窗大小
+#include <windows.h>      // Windows：設定終端機編碼、顏色、取得視窗大小、等待輸入
 #else
-#include <sys/ioctl.h>   // Mac / Linux：取得終端機視窗大小
+#include <sys/ioctl.h>    // Mac / Linux：取得終端機視窗大小
+#include <sys/select.h>   // Mac / Linux：等待輸入時可以設定時間上限
 #include <unistd.h>
 #endif
 using namespace std;
@@ -346,44 +347,233 @@ vector<string> wrapText(const string& text, int width)
 }
 
 // =====================================================================
+// 頁面紀錄：讓畫面可以「像網頁一樣」跟著視窗大小重畫
+//
+// 每個畫面元件（標題、文字框、選項……）印出時，同時記在 pageLog 裡。
+// 等玩家輸入的時候，程式每 0.1 秒檢查一次視窗大小；若大小改變了，
+// 就清空畫面，依照 pageLog 用新的寬度把這一頁從頭再畫一次。
+// clearScreen() 換頁時會把紀錄清空。
+// =====================================================================
+
+// 元件種類
+enum PageItemKind
+{
+    ITEM_LOGO,      // 開頭大標題
+    ITEM_DIVIDER,   // 分隔線
+    ITEM_HEADER,    // 頁面標題列
+    ITEM_SECTION,   // 小節標題
+    ITEM_TEXT,      // 一段文字
+    ITEM_BOX,       // 文字框
+    ITEM_OPTION,    // 選項
+    ITEM_LIST,      // 清單中的一項
+    ITEM_FIELD,     // 欄位名稱＋內容
+    ITEM_BLANK,     // 空行
+    ITEM_NOTE,      // 輸入錯誤的提示
+    ITEM_ANSWER     // 已經回答完的輸入（提示＋玩家輸入的內容）
+};
+
+// 畫過的一個元件；text1、text2、number 依種類存放需要的資料
+struct PageItem
+{
+    PageItemKind kind;
+    string text1;
+    string text2;
+    int number;
+};
+
+static vector<PageItem> pageLog;     // 這一頁畫過的元件
+static bool waitingInput = false;    // 現在是否正在等玩家輸入
+static bool waitingEnter = false;    // 等的是「按 Enter 繼續」還是一般輸入
+static string waitingPrompt = "";    // 一般輸入的提示文字
+static bool interactive = false;     // 是否是真的終端機（用檔案餵輸入測試時不需要偵測視窗大小）
+
+// 記下一個元件
+static void record(PageItemKind kind, const string& text1, const string& text2, int number)
+{
+    PageItem item;
+    item.kind = kind;
+    item.text1 = text1;
+    item.text2 = text2;
+    item.number = number;
+    pageLog.push_back(item);
+}
+
+// =====================================================================
+// 各元件實際畫出來的方式（依照「現在」的視窗寬度排版）
+// =====================================================================
+
+static void drawBlank()
+{
+    emitLine("");
+}
+
+static void drawLogo()
+{
+    // R"( ... )" 是 C++11 的原始字串，裡面的反斜線不用寫成 \\，圖案才不會跑掉
+    string logo = R"( _   _ _______ _    _   _                      __  __
+| \ | |__   __| |  | | | |                    |  \/  |
+|  \| |  | |  | |  | | | |     _____   _____  | \  / | __ _ _ __
+| . ` |  | |  | |  | | | |    / _ \ \ / / _ \ | |\/| |/ _` | '_ \
+| |\  |  | |  | |__| | | |___| (_) \ V /  __/ | |  | | (_| | |_) |
+|_| \_|  |_|   \____/  |______\___/ \_/ \___| |_|  |_|\__,_| .__/
+                                                           | |
+                                                           |_|)";
+
+    drawBlank();
+    printCentered(paint("⋆      ✦            ✧          ⋆             ✦      ⋆", theme().ornament, false));
+    drawBlank();
+    vector<string> lines = wrapText(logo, 1000);   // 只依照換行符號切開，不自動換行
+
+    // 若視窗太窄放不下圖案，則改成顯示一行文字標題，避免圖案被切斷
+    int logoWidth = 0;
+    for(int i = 0; i < static_cast<int>(lines.size()); i++)
+    {
+        if(displayWidth(lines[i]) > logoWidth)
+            logoWidth = displayWidth(lines[i]);
+    }
+    if(logoWidth > screenWidth())
+        printCentered(paint("N T U   L O V E   M A P", theme().accent, true));
+    else
+    {
+        // 整個圖案當成一塊置中（每行前面補一樣多的空白，圖案才不會歪掉）
+        string indent = repeatSymbol(" ", (screenWidth() - logoWidth) / 2);
+        for(int i = 0; i < static_cast<int>(lines.size()); i++)
+            emitLine(indent + paint(lines[i], theme().accent, true));
+    }
+    drawBlank();
+    printCentered(paint("✧        ⋆          ✦          ⋆        ✧", theme().ornament, false));
+}
+
+static void drawDivider()
+{
+    emitLine(paint(repeatSymbol("─", screenWidth()), theme().line, false));
+}
+
+static void drawHeader(const string& title)
+{
+    printStarLine();
+    vector<string> lines = wrapText(title, screenWidth() - 4);
+    for(int i = 0; i < static_cast<int>(lines.size()); i++)
+        printCentered(paint(lines[i], theme().accent, true));
+    printStarLine();
+}
+
+static void drawSection(const string& title)
+{
+    drawBlank();
+    printLines(paint("◇ ", theme().second, false), "  ",
+               paint(title, theme().second, true), screenWidth() - 2);
+}
+
+static void drawText(const string& text)
+{
+    printLines("", "", text, screenWidth());
+}
+
+static void drawBox(const string& label, const string& text)
+{
+    int width = screenWidth();
+    int inner = width - 4;   // 扣掉左右的「│ 」「 │」
+    int topLine = width - 5 - displayWidth(label);
+    if(topLine < 1)
+        topLine = 1;
+
+    // 上框：╭─ 標題 ──────╮
+    emitLine(paint("╭─ ", theme().muted, false) + paint(label, theme().second, true)
+             + paint(" " + repeatSymbol("─", topLine) + "╮", theme().muted, false));
+
+    // 內容：每行補空白到同樣寬度，右邊框才會對齊
+    vector<string> lines = wrapText(text, inner);
+    for(int i = 0; i < static_cast<int>(lines.size()); i++)
+    {
+        int padding = inner - displayWidth(lines[i]);
+        emitLine(paint("│ ", theme().muted, false) + lines[i]
+                 + repeatSymbol(" ", padding) + paint(" │", theme().muted, false));
+    }
+
+    // 下框：╰──────────╯
+    emitLine(paint("╰" + repeatSymbol("─", width - 2) + "╯", theme().muted, false));
+}
+
+static void drawOption(int number, const string& text)
+{
+    string marker = "〔" + to_string(number) + "〕";
+    int indent = 2 + displayWidth(marker) + 1;
+    printLines("  " + paint(marker, theme().highlight, true) + " ", repeatSymbol(" ", indent),
+               text, screenWidth() - indent);
+}
+
+static void drawListItem(const string& marker, const string& text)
+{
+    int indent = 2 + displayWidth(marker) + 1;
+    printLines("  " + marker + " ", repeatSymbol(" ", indent), text, screenWidth() - indent);
+}
+
+static void drawField(const string& label, const string& value)
+{
+    // 欄位名稱統一佔 10 格，後面的內容才會上下對齊
+    int space = 10 - displayWidth(label);
+    if(space < 1)
+        space = 1;
+    string prefix = "  " + paint(label, theme().muted, false) + repeatSymbol(" ", space);
+    printLines(prefix, repeatSymbol(" ", 12), value, screenWidth() - 12);
+}
+
+static void drawNote(const string& text)
+{
+    emitLine("  " + paint(text, theme().second, false));
+}
+
+// 輸入提示那一行的內容（不換行，游標停在最後，等玩家打字）
+static string promptLine(const string& prompt)
+{
+    return MARGIN + paint("✦ ", theme().ornament, false) + prompt;
+}
+
+static void drawAnswer(const string& prompt, const string& answer)
+{
+    beginLine(promptLine(prompt) + answer);
+    cout << "\n";
+}
+
+// 「按 Enter 繼續 ▼」那一行：靠右對齊
+static void drawEnterHint()
+{
+    string hint = "按 Enter 繼續 ▼";
+    int space = screenWidth() - displayWidth(hint);
+    beginLine(MARGIN + repeatSymbol(" ", space) + paint("按 Enter 繼續 ", theme().highlight, false)
+              + paint("▼", theme().ornament, false));
+}
+
+// 依照紀錄畫出一個元件
+static void drawPageItem(const PageItem& item)
+{
+    switch(item.kind)
+    {
+        case ITEM_LOGO:    drawLogo(); break;
+        case ITEM_DIVIDER: drawDivider(); break;
+        case ITEM_HEADER:  drawHeader(item.text1); break;
+        case ITEM_SECTION: drawSection(item.text1); break;
+        case ITEM_TEXT:    drawText(item.text1); break;
+        case ITEM_BOX:     drawBox(item.text1, item.text2); break;
+        case ITEM_OPTION:  drawOption(item.number, item.text1); break;
+        case ITEM_LIST:    drawListItem(item.text1, item.text2); break;
+        case ITEM_FIELD:   drawField(item.text1, item.text2); break;
+        case ITEM_BLANK:   drawBlank(); break;
+        case ITEM_NOTE:    drawNote(item.text1); break;
+        case ITEM_ANSWER:  drawAnswer(item.text1, item.text2); break;
+    }
+}
+
+// =====================================================================
 // 終端機設定
 // =====================================================================
 
-void initConsole()
-{
-#ifdef _WIN32
-    // 若在 Windows 上執行，則把終端機的輸出、輸入都設定成 UTF-8（等同手動輸入 chcp 65001）
-    SetConsoleOutputCP(65001);
-    SetConsoleCP(65001);
-
-    // 讓 Windows 終端機看得懂顏色控制碼（Windows 10 以後支援）；若開啟失敗，則不使用顏色
-    HANDLE output = GetStdHandle(STD_OUTPUT_HANDLE);
-    DWORD mode = 0;
-    if(!GetConsoleMode(output, &mode) || !SetConsoleMode(output, mode | 0x0004))
-        colorEnabled = false;   // 0x0004 = ENABLE_VIRTUAL_TERMINAL_PROCESSING
-#endif
-    clearScreen();
-}
-
-void restoreConsole(bool clear)
-{
-    // 若有用顏色，則先恢復成終端機原本的顏色
-    if(colorEnabled)
-        cout << "\033[0m" << flush;
-    if(!clear)
-        return;
-#ifdef _WIN32
-    system("cls");
-#else
-    cout << "\033[2J\033[3J\033[H" << flush;
-#endif
-}
-
-void clearScreen()
+// 清空畫面並把每一格都塗上底色（不清除頁面紀錄）
+static void paintBackground()
 {
     if(colorEnabled)
     {
-        // 先清空畫面，再用底色的空白把每一格都塗滿，最後把游標移回左上角
         int columns = 0;
         int rows = 0;
         getTerminalSize(columns, rows);
@@ -405,120 +595,126 @@ void clearScreen()
 #endif
 }
 
+// 視窗大小改變時：清空畫面，依照紀錄用新的寬度重畫整頁，最後畫回正在等待的輸入提示
+static void redrawPage()
+{
+    paintBackground();
+    for(int i = 0; i < static_cast<int>(pageLog.size()); i++)
+        drawPageItem(pageLog[i]);
+    if(waitingInput)
+    {
+        if(waitingEnter)
+            drawEnterHint();
+        else
+            beginLine(promptLine(waitingPrompt));
+    }
+    cout << flush;
+}
+
+void initConsole()
+{
+#ifdef _WIN32
+    // 若在 Windows 上執行，則把終端機的輸出、輸入都設定成 UTF-8（等同手動輸入 chcp 65001）
+    SetConsoleOutputCP(65001);
+    SetConsoleCP(65001);
+
+    // 讓 Windows 終端機看得懂顏色控制碼（Windows 10 以後支援）；若開啟失敗，則不使用顏色
+    HANDLE output = GetStdHandle(STD_OUTPUT_HANDLE);
+    DWORD mode = 0;
+    if(!GetConsoleMode(output, &mode) || !SetConsoleMode(output, mode | 0x0004))
+        colorEnabled = false;   // 0x0004 = ENABLE_VIRTUAL_TERMINAL_PROCESSING
+
+    // 若輸入來自真的終端機視窗（不是檔案），則等待輸入時要偵測視窗大小
+    DWORD inputMode = 0;
+    interactive = GetConsoleMode(GetStdHandle(STD_INPUT_HANDLE), &inputMode);
+#else
+    interactive = isatty(STDIN_FILENO) && isatty(STDOUT_FILENO);
+#endif
+    clearScreen();
+}
+
+void restoreConsole(bool clear)
+{
+    // 若有用顏色，則先恢復成終端機原本的顏色
+    if(colorEnabled)
+        cout << "\033[0m" << flush;
+    if(!clear)
+        return;
+#ifdef _WIN32
+    system("cls");
+#else
+    cout << "\033[2J\033[3J\033[H" << flush;
+#endif
+}
+
+void clearScreen()
+{
+    pageLog.clear();   // 換新的一頁，之前的紀錄不再需要
+    paintBackground();
+}
+
 // =====================================================================
-// 畫面元件
+// 畫面元件（對外的函式：先記下來，再畫出來）
 // =====================================================================
 
 void printLogo()
 {
-    // R"( ... )" 是 C++11 的原始字串，裡面的反斜線不用寫成 \\，圖案才不會跑掉
-    string logo = R"( _   _ _______ _    _   _                      __  __
-| \ | |__   __| |  | | | |                    |  \/  |
-|  \| |  | |  | |  | | | |     _____   _____  | \  / | __ _ _ __
-| . ` |  | |  | |  | | | |    / _ \ \ / / _ \ | |\/| |/ _` | '_ \
-| |\  |  | |  | |__| | | |___| (_) \ V /  __/ | |  | | (_| | |_) |
-|_| \_|  |_|   \____/  |______\___/ \_/ \___| |_|  |_|\__,_| .__/
-                                                           | |
-                                                           |_|)";
-
-    printBlankLine();
-    printCentered(paint("⋆      ✦            ✧          ⋆             ✦      ⋆", theme().ornament, false));
-    printBlankLine();
-    vector<string> lines = wrapText(logo, 1000);   // 只依照換行符號切開，不自動換行
-
-    // 若視窗太窄放不下圖案，則改成顯示一行文字標題，避免圖案被切斷
-    int logoWidth = 0;
-    for(int i = 0; i < static_cast<int>(lines.size()); i++)
-    {
-        if(displayWidth(lines[i]) > logoWidth)
-            logoWidth = displayWidth(lines[i]);
-    }
-    if(logoWidth > screenWidth())
-        printCentered(paint("N T U   L O V E   M A P", theme().accent, true));
-    else
-    {
-        // 整個圖案當成一塊置中（每行前面補一樣多的空白，圖案才不會歪掉）
-        string indent = repeatSymbol(" ", (screenWidth() - logoWidth) / 2);
-        for(int i = 0; i < static_cast<int>(lines.size()); i++)
-            emitLine(indent + paint(lines[i], theme().accent, true));
-    }
-    printBlankLine();
-    printCentered(paint("✧        ⋆          ✦          ⋆        ✧", theme().ornament, false));
+    record(ITEM_LOGO, "", "", 0);
+    drawLogo();
 }
 
 void printDivider()
 {
-    emitLine(paint(repeatSymbol("─", screenWidth()), theme().line, false));
+    record(ITEM_DIVIDER, "", "", 0);
+    drawDivider();
 }
 
 void printHeader(const string& title)
 {
-    printStarLine();
-    vector<string> lines = wrapText(title, screenWidth() - 4);
-    for(int i = 0; i < static_cast<int>(lines.size()); i++)
-        printCentered(paint(lines[i], theme().accent, true));
-    printStarLine();
+    record(ITEM_HEADER, title, "", 0);
+    drawHeader(title);
 }
 
 void printSection(const string& title)
 {
-    printBlankLine();
-    printLines(paint("◇ ", theme().second, false), "  ",
-               paint(title, theme().second, true), screenWidth() - 2);
+    record(ITEM_SECTION, title, "", 0);
+    drawSection(title);
 }
 
 void printText(const string& text)
 {
-    printLines("", "", text, screenWidth());
+    record(ITEM_TEXT, text, "", 0);
+    drawText(text);
 }
 
 void printBox(const string& label, const string& text)
 {
-    int inner = screenWidth() - 4;   // 扣掉左右的「│ 」「 │」
-    int labelWidth = displayWidth(label);
-    int topLine = screenWidth() - 5 - labelWidth;
-    if(topLine < 1)
-        topLine = 1;
-
-    // 上框：╭─ 標題 ──────╮
-    emitLine(paint("╭─ ", theme().muted, false) + paint(label, theme().second, true)
-             + paint(" " + repeatSymbol("─", topLine) + "╮", theme().muted, false));
-
-    // 內容：每行補空白到同樣寬度，右邊框才會對齊
-    vector<string> lines = wrapText(text, inner);
-    for(int i = 0; i < static_cast<int>(lines.size()); i++)
-    {
-        int padding = inner - displayWidth(lines[i]);
-        emitLine(paint("│ ", theme().muted, false) + lines[i]
-                 + repeatSymbol(" ", padding) + paint(" │", theme().muted, false));
-    }
-
-    // 下框：╰──────────╯
-    emitLine(paint("╰" + repeatSymbol("─", screenWidth() - 2) + "╯", theme().muted, false));
+    record(ITEM_BOX, label, text, 0);
+    drawBox(label, text);
 }
 
 void printOption(int number, const string& text)
 {
-    string marker = "〔" + to_string(number) + "〕";
-    int indent = 2 + displayWidth(marker) + 1;
-    printLines("  " + paint(marker, theme().highlight, true) + " ", repeatSymbol(" ", indent),
-               text, screenWidth() - indent);
+    record(ITEM_OPTION, text, "", number);
+    drawOption(number, text);
 }
 
 void printItem(const string& marker, const string& text)
 {
-    int indent = 2 + displayWidth(marker) + 1;
-    printLines("  " + marker + " ", repeatSymbol(" ", indent), text, screenWidth() - indent);
+    record(ITEM_LIST, marker, text, 0);
+    drawListItem(marker, text);
 }
 
 void printField(const string& label, const string& value)
 {
-    // 欄位名稱統一佔 10 格，後面的內容才會上下對齊
-    int space = 10 - displayWidth(label);
-    if(space < 1)
-        space = 1;
-    string prefix = "  " + paint(label, theme().muted, false) + repeatSymbol(" ", space);
-    printLines(prefix, repeatSymbol(" ", 12), value, screenWidth() - 12);
+    record(ITEM_FIELD, label, value, 0);
+    drawField(label, value);
+}
+
+void printBlankLine()
+{
+    record(ITEM_BLANK, "", "", 0);
+    drawBlank();
 }
 
 string heartBar(int value, int max)
@@ -543,11 +739,6 @@ string heartBar(int value, int max)
            + paint(repeatSymbol("░", BAR_LENGTH - filled), theme().line, false);
 }
 
-void printBlankLine()
-{
-    emitLine("");
-}
-
 string accentText(const string& text)
 {
     return paint(text, theme().accent, true);
@@ -567,29 +758,90 @@ string mutedText(const string& text)
 // 輸入
 // =====================================================================
 
+// 在 milliseconds 毫秒內，玩家是否已經輸入完一行（按下 Enter）
+static bool inputReady(int milliseconds)
+{
+#ifdef _WIN32
+    HANDLE input = GetStdHandle(STD_INPUT_HANDLE);
+    if(WaitForSingleObject(input, milliseconds) != WAIT_OBJECT_0)
+        return false;
+    // 若等到的是按鍵，則交給 getline 讀；若是其他事件（視窗大小、滑鼠、切換視窗），則丟掉繼續等
+    INPUT_RECORD event;
+    DWORD count = 0;
+    if(PeekConsoleInputW(input, &event, 1, &count) && count > 0 && event.EventType != KEY_EVENT)
+    {
+        ReadConsoleInputW(input, &event, 1, &count);
+        return false;
+    }
+    return true;
+#else
+    // select()：最多等 milliseconds 毫秒，看看標準輸入有沒有東西可以讀
+    fd_set inputSet;
+    FD_ZERO(&inputSet);
+    FD_SET(STDIN_FILENO, &inputSet);
+    struct timeval timeout;
+    timeout.tv_sec = 0;
+    timeout.tv_usec = milliseconds * 1000;
+    return select(STDIN_FILENO + 1, &inputSet, nullptr, nullptr, &timeout) > 0;
+#endif
+}
+
+// 等玩家輸入一行；等待期間若視窗大小改變，則重畫整頁。讀不到輸入時回傳 false
+static bool waitForLine(string& line)
+{
+    if(interactive)
+    {
+        int lastColumns = 0;
+        int lastRows = 0;
+        getTerminalSize(lastColumns, lastRows);
+        while(!inputReady(100))
+        {
+            int columns = 0;
+            int rows = 0;
+            getTerminalSize(columns, rows);
+            // 若視窗大小和上次不同，則重畫整頁
+            if(columns != lastColumns || rows != lastRows)
+            {
+                lastColumns = columns;
+                lastRows = rows;
+                redrawPage();
+            }
+        }
+    }
+    waitingInput = false;
+    if(!getline(cin, line))
+        return false;
+    return true;
+}
+
 string readLine(const string& prompt) noexcept(false)
 {
-    beginLine(MARGIN + paint("✦ ", theme().ornament, false) + prompt);
+    beginLine(promptLine(prompt));
     cout << flush;
+    waitingInput = true;
+    waitingEnter = false;
+    waitingPrompt = prompt;
+
     string line;
     // 若已經讀不到輸入（例如用測試檔餵輸入時檔案讀完了），則丟出例外結束遊戲，避免無窮迴圈
-    if(!getline(cin, line))
+    if(!waitForLine(line))
         throw runtime_error("輸入已結束，遊戲中止");
-    return trim(line);
+    line = trim(line);
+    record(ITEM_ANSWER, prompt, line, 0);   // 記下這次的回答，重畫時才會出現
+    return line;
 }
 
 void waitEnter() noexcept(false)
 {
     // 乙女遊戲常見的右下角「▼」：提示玩家按下 Enter 繼續
-    string hint = "按 Enter 繼續 ▼";
-    int space = screenWidth() - displayWidth(hint);
     printBlankLine();
-    string hintLine = MARGIN + repeatSymbol(" ", space) + paint("按 Enter 繼續 ", theme().highlight, false)
-                      + paint("▼", theme().ornament, false);
-    beginLine(hintLine);
+    drawEnterHint();
     cout << flush;
+    waitingInput = true;
+    waitingEnter = true;
+
     string line;
-    if(!getline(cin, line))
+    if(!waitForLine(line))
         throw runtime_error("輸入已結束，遊戲中止");
     if(CLEAR_ON_ENTER)
         clearScreen();
@@ -613,8 +865,9 @@ int readNumber(const string& prompt, int min, int max) noexcept(false)
         // invalid_argument 和 out_of_range 都繼承自 logic_error，所以用一個 catch 就能接住兩種
         catch(const logic_error& e)
         {
-            emitLine("  " + paint("請輸入 " + to_string(min) + " 到 " + to_string(max) + " 之間的數字",
-                                  theme().second, false));
+            string note = "請輸入 " + to_string(min) + " 到 " + to_string(max) + " 之間的數字";
+            record(ITEM_NOTE, note, "", 0);
+            drawNote(note);
         }
     }
 }
