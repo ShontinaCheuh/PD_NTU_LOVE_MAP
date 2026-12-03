@@ -125,6 +125,12 @@ Scene ChoiceEvent::readScene(const DataRecord& record, int number) const noexcep
             scene.optionText[scene.optionCount] = record.getText("choice" + key);
             scene.optionScore[scene.optionCount] = record.getInt("score" + key);
             scene.optionItem[scene.optionCount] = (record.getInt("item" + key) == 1);
+
+            if(record.hasKey("reply" + key))
+                scene.optionReply[scene.optionCount] = record.getText("reply" + key);
+            else
+                scene.optionReply[scene.optionCount] = "";
+
             scene.optionCount++;
         }
     }
@@ -149,6 +155,13 @@ int ChoiceEvent::playScene(int index) noexcept(false)
         printOption(i + 1, scene.optionText[i]);
     printBlankLine();
     int choice = readNumber("你的選擇：", 1, scene.optionCount);
+
+    // 如果這個選項有設定回應文字，就先印出來
+    if(scene.optionReply[choice - 1] != "")
+    {
+        printBlankLine();
+        printBox("回應", scene.optionReply[choice - 1]);
+    }
 
     // 若這個選項會給道具，則把布林值設為 true
     if(scene.optionItem[choice - 1])
