@@ -52,6 +52,8 @@ protected:
     int id;
     int leadId;              // 屬於哪位男主角的路線
     int locationId;          // 在哪個地點發生
+    int requiredAffection;
+    int requiredItemId;
     std::string title;
     std::string intro;       // 開場介紹
     std::string goodResult;  // 總分 >= 0 時顯示的結果文字
@@ -75,7 +77,9 @@ public:
     int getLocationId() const;
     std::string getTitle() const;
     int getRewardItemId() const;
+    int getRequiredItemId() const;
     bool getItemFlag() const;
+    bool canStart(int affection, bool hasItem)const;
 
     EventState getState() const;
     void setState(EventState s);
@@ -103,6 +107,22 @@ private:
 
 public:
     ChoiceEvent(const DataRecord& record) noexcept(false);
+
+    // 覆寫 Event::play()
+    int play() noexcept(false);
+};
+
+class KeywordEvent : public Event
+{
+private:
+    std::string prompt;       // 提示問題或對話文字
+    std::string keyword;      // 正確關鍵字
+    int rightScore;           // 答對加幾分
+    int wrongScore;           // 答錯扣幾分（或加幾分）
+    bool rewardOnRight;       // 答對是否觸發獲得道具
+
+public:
+    KeywordEvent(const DataRecord& record) noexcept(false);
 
     // 覆寫 Event::play()
     int play() noexcept(false);

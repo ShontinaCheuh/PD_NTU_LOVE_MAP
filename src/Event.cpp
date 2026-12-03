@@ -17,6 +17,8 @@ Event::Event(const DataRecord& record)
       goodResult(record.getText("good")),
       badResult(record.getText("bad")),
       rewardItemId(record.getInt("reward")),
+      requiredAffection(record.hasKey("reqAffection") ? record.getInt("reqAffection") : 0),
+      requiredItemId(record.hasKey("reqItem") ? record.getInt("reqItem") : 0),
       state(LOCKED),
       score(0),
       itemFlag(false)
@@ -74,6 +76,20 @@ string Event::getStateText() const
     if(this->state == AVAILABLE)
         return "可";
     return "未開放";
+}
+
+int Event::getRequiredItemId() const
+{
+    return this->requiredItemId;
+}
+
+bool Event::canStart(int affection, bool hasItem) const
+{
+    if(affection < this->requiredAffection)
+        return false;
+    if(this->requiredItemId != 0 && !hasItem)
+        return false;
+    return true;
 }
 
 void Event::showResult() const
@@ -192,6 +208,50 @@ int ChoiceEvent::play() noexcept(false)
     }
 
     // e. 總分 -> 文本（好感度的換算交給 Game）
+    this->showResult();
+    return this->score;
+}
+
+KeywordEvent::KeywordEvent(const DataRecord& record) noexcept(false)
+    : Event(record),
+      prompt(record.getText("dialogue1")),
+      keyword(record.getText("keyword")),
+      rightScore(record.getInt("rightScore")),
+      wrongScore(record.getInt("wrongScore")),
+      rewardOnRight(record.hasKey("rewardOnRight") ? (record.getInt("rewardOnRight") == 1) : false)
+{
+}
+
+int KeywordEvent::play() noexcept(false)
+{
+    // a. 內建：分數 0、布林值 = false
+    this->score = 0;
+    this->itemFlag = false;
+
+    // b. 文本介紹
+    printSection("事件｜" + this->title);
+    printText(this->intro);
+
+    // c. 顯示問題對話
+    printBlankLine();
+    printBox("對話", this->prompt);
+
+    // d. 玩家輸入文字，檢查是否包含關鍵字
+    printBlankLine();
+    string answer = readLine("你的回答：");
+
+    if(answer.find(this->keyword) != string::npos)
+    {
+        this->score = this->rightScore;
+        if(this->rewardOnRight)
+            this->itemFlag = true;
+    }
+    else
+    {
+        this->score = this->wrongScore;
+    }
+
+    // e. 總分 -> 文本
     this->showResult();
     return this->score;
 }
