@@ -41,6 +41,7 @@ struct Scene
     std::string text;
     int optionCount;
     std::string optionText[MAX_OPTIONS];
+    std::string optionReply[MAX_OPTIONS];
     int optionScore[MAX_OPTIONS];    // 選了這個選項分數加減多少
     bool optionItem[MAX_OPTIONS];    // 選了這個選項是否獲得道具
 };
