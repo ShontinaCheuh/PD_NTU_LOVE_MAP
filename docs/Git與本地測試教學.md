@@ -36,7 +36,7 @@ g++ -std=c++17 src/*.cpp -o NTULoveMap
 - 第 2 步沒有任何輸出，就代表編譯成功。有錯誤時會顯示檔名和行號。
 - 改了 `src/` 裡的程式要重新編譯（第 2 步）；只改 `data/` 的文字不用重新編譯，直接重新執行。
 - 每按一次 Enter 會清空畫面換下一頁；想提早離開遊戲按 `Ctrl + C`。
-- Windows：執行檔名稱用 `NTULoveMap.exe`，在 PowerShell 要打 `.\NTULoveMap.exe`。程式會自動切換成 UTF-8；若中文仍是亂碼，先輸入 `chcp 65001` 再執行。
+- Windows：執行檔名稱用 `NTULoveMap.exe`，在 PowerShell 要打 `.\NTULoveMap.exe`。程式會自動切換成 UTF-8；若中文仍是亂碼，先輸入 `chcp 65001` 再執行。建議在「Windows 終端機」（Windows Terminal）裡執行，不要直接雙擊執行檔，顏色和字型才會和 Mac 接近（詳見 README）。
 
 ### 測試清單（push 前至少跑一次）
 - [ ] 編譯沒有錯誤

@@ -1006,6 +1006,36 @@ static bool inputReady(int milliseconds)
 #endif
 }
 
+#ifdef _WIN32
+// Windows 的終端機視窗：用 ReadConsoleW 讀一行（UTF-16），再轉成 UTF-8 字串。
+// 為什麼不用 getline(cin)：舊版 Windows 終端機切成 UTF-8（65001）後，cin 讀到中文會讀到空的，
+// 程式會以為「輸入結束」而中止，雙擊執行時視窗就直接消失（VS Code 終端機沒有這個問題）
+static bool readConsoleLine(string& line)
+{
+    HANDLE input = GetStdHandle(STD_INPUT_HANDLE);
+    wstring wide = L"";
+    wchar_t buffer[256];
+    // 一次最多讀 256 個字；若這一行比較長，則繼續讀，直到讀到 Enter（\n）為止
+    while(wide.find(L'\n') == wstring::npos)
+    {
+        DWORD count = 0;
+        if(!ReadConsoleW(input, buffer, 256, &count, nullptr) || count == 0)
+            return false;
+        wide.append(buffer, count);
+    }
+    wide = wide.substr(0, wide.find_first_of(L"\r\n"));   // 去掉結尾的 \r\n
+
+    // 先算出轉成 UTF-8 要幾個位元組，再真正轉換
+    int size = WideCharToMultiByte(CP_UTF8, 0, wide.c_str(), static_cast<int>(wide.length()),
+                                   nullptr, 0, nullptr, nullptr);
+    line = string(size, '\0');
+    if(size > 0)
+        WideCharToMultiByte(CP_UTF8, 0, wide.c_str(), static_cast<int>(wide.length()),
+                            &line[0], size, nullptr, nullptr);
+    return true;
+}
+#endif
+
 // 等玩家輸入一行；等待期間若視窗大小改變，則重畫整頁。讀不到輸入時回傳 false
 static bool waitForLine(string& line)
 {
@@ -1029,9 +1059,27 @@ static bool waitForLine(string& line)
         }
     }
     waitingInput = false;
+#ifdef _WIN32
+    // 若在 Windows 的終端機視窗，則改用 readConsoleLine()，中文才讀得到
+    if(interactive)
+        return readConsoleLine(line);
+#endif
     if(!getline(cin, line))
         return false;
     return true;
+}
+
+void waitBeforeExit()
+{
+#ifdef _WIN32
+    // 雙擊執行檔時，程式一結束視窗就會關閉，看不到錯誤訊息，所以先等玩家按 Enter
+    if(interactive)
+    {
+        cout << endl << "按 Enter 關閉視窗……" << flush;
+        string line;
+        waitForLine(line);
+    }
+#endif
 }
 
 string readLine(const string& prompt) noexcept(false)

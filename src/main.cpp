@@ -41,6 +41,7 @@ int main()
     {
         cout << endl << "【程式中止】" << e.what() << endl;
         restoreConsole(false);  // 只恢復顏色，保留錯誤訊息
+        waitBeforeExit();       // Windows 雙擊執行時，讓視窗停住，才看得到錯誤訊息
         return 1;
     }
     return 0;
