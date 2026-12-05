@@ -19,9 +19,6 @@ const int MAX_OPTIONS = 4;
 const int AFFECTION_MIN = 0;
 const int AFFECTION_MAX = 100;
 
-// 每完成一個事件，熟悉度增加多少（暫定規則，組內確定後再改）
-const int FAMILIARITY_PER_EVENT = 10;
-
 // 資料檔所在的資料夾（程式要在專案最外層資料夾執行）
 const std::string DATA_FOLDER = "data/";
 

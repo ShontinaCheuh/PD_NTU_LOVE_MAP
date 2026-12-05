@@ -9,7 +9,7 @@ using namespace std;
 // 建立與釋放
 // =====================================================================
 
-Game::Game() noexcept(false) : player("玩家"), leadIndex(-1), heThreshold(0)
+Game::Game() noexcept(false) : player("玩家"), leadIndex(-1), heThreshold(0), heFamiliarity(0)
 {
     try
     {
@@ -94,6 +94,9 @@ void Game::loadEndings() noexcept(false)
     if(records.size() == 0)
         throw logic_error("endings.txt 是空的");
     this->heThreshold = records[0].getInt("he_threshold");
+    // he_familiarity 可以不寫，不寫就只看好感度
+    if(records[0].hasKey("he_familiarity"))
+        this->heFamiliarity = records[0].getInt("he_familiarity");
     this->heTitle = records[0].getText("he_title");
     this->heText = records[0].getText("he_text");
     this->beTitle = records[0].getText("be_title");
@@ -281,7 +284,8 @@ void Game::playEvent(Event* event)
     // e. 分數 -> 好感度
     int before = lead.getAffection();
     lead.addAffection(score);
-    lead.addFamiliarity(FAMILIARITY_PER_EVENT);
+    int familiarityChange = event->getFamiliarityScore();
+    lead.addFamiliarity(familiarityChange);
 
     // 好感度有上下限，所以實際變化可能和分數不同（例如已經是 0 又扣分）
     int change = lead.getAffection() - before;
@@ -289,7 +293,7 @@ void Game::playEvent(Event* event)
     printField("本次分數", string(score >= 0 ? "+" : "") + to_string(score));
     printField("好感度", string(change >= 0 ? "+" : "") + to_string(change) + "  "
                + heartBar(lead.getAffection(), AFFECTION_MAX));
-    printField("熟悉度", "+" + to_string(FAMILIARITY_PER_EVENT)
+    printField("熟悉度", string(familiarityChange >= 0 ? "+" : "") + to_string(familiarityChange)
                + mutedText("（目前 " + to_string(lead.getFamiliarity()) + "）"));
 
     // f. 布林值 -> 道具：若事件觸發了道具、有設定獎勵、玩家還沒有這個道具，則發給玩家
@@ -355,9 +359,9 @@ void Game::showEnding()
 {
     MaleLead& lead = this->leads[this->leadIndex];
 
-    // 分數 -> BE / HE：若好感度達到門檻，則進入 HE，否則進入 BE
-    // TODO：之後若有更多結局（例如依熟悉度、道具），在這裡擴充判斷
-    if(lead.getAffection() >= this->heThreshold)
+    // 分數 -> BE / HE：若好感度和熟悉度都達到門檻，則進入 HE，否則進入 BE
+    // TODO：之後若有更多結局（例如依道具），在這裡擴充判斷
+    if(lead.getAffection() >= this->heThreshold && lead.getFamiliarity() >= this->heFamiliarity)
     {
         printHeader("HAPPY ENDING｜" + this->heTitle);
         printBlankLine();

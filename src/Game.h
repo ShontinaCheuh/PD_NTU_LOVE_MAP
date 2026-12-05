@@ -47,6 +47,7 @@ private:
     std::string rulesText;
     // 來自 endings.txt
     int heThreshold;
+    int heFamiliarity;       // 進入 HE 需要的熟悉度（endings.txt 沒寫就是 0）
     std::string heTitle;
     std::string heText;
     std::string beTitle;

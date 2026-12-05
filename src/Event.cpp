@@ -21,7 +21,8 @@ Event::Event(const DataRecord& record)
       requiredItemId(record.hasKey("reqItem") ? record.getInt("reqItem") : 0),
       state(LOCKED),
       score(0),
-      itemFlag(false)
+      itemFlag(false),
+      familiarityScore(0)
 {
 }
 
@@ -57,6 +58,11 @@ int Event::getRewardItemId() const
 bool Event::getItemFlag() const
 {
     return this->itemFlag;
+}
+
+int Event::getFamiliarityScore() const
+{
+    return this->familiarityScore;
 }
 
 EventState Event::getState() const
@@ -142,6 +148,12 @@ Scene ChoiceEvent::readScene(const DataRecord& record, int number) const noexcep
             scene.optionScore[scene.optionCount] = record.getInt("score" + key);
             scene.optionItem[scene.optionCount] = (record.getInt("item" + key) == 1);
 
+            // 熟悉度可以不寫，不寫就是 0
+            if(record.hasKey("fam" + key))
+                scene.optionFamiliarity[scene.optionCount] = record.getInt("fam" + key);
+            else
+                scene.optionFamiliarity[scene.optionCount] = 0;
+
             if(record.hasKey("reply" + key))
                 scene.optionReply[scene.optionCount] = record.getText("reply" + key);
             else
@@ -182,6 +194,8 @@ int ChoiceEvent::playScene(int index) noexcept(false)
     // 若這個選項會給道具，則把布林值設為 true
     if(scene.optionItem[choice - 1])
         this->itemFlag = true;
+    // 熟悉度直接累加；分數則回傳給 play() 加總
+    this->familiarityScore = this->familiarityScore + scene.optionFamiliarity[choice - 1];
     return scene.optionScore[choice - 1];
 }
 
@@ -190,6 +204,7 @@ int ChoiceEvent::play() noexcept(false)
     // a. 內建：分數 0、布林值 = 0
     this->score = 0;
     this->itemFlag = false;
+    this->familiarityScore = 0;
 
     // b. 文本介紹
     printSection("事件｜" + this->title);
