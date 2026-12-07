@@ -279,7 +279,7 @@ void Game::playEvent(Event* event)
     printBox("地點", place.getDescription());
 
     // 多型：event 可能是 ChoiceEvent 或之後新增的其他事件，會呼叫到各自的 play()
-    int score = event->play();
+    int score = event->play(this->player.getName());
 
     // e. 分數 -> 好感度
     int before = lead.getAffection();
