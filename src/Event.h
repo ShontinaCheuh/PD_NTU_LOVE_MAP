@@ -68,7 +68,7 @@ protected:
     int familiarityScore;    // 這次遊玩累積的熟悉度
 
     // 依照總分顯示結果文字（子類別的 play() 最後呼叫）
-    void showResult() const;
+    void showResult(const std::string& playerName) const;
 
 public:
     // 從 events.txt 的一筆資料讀取共用欄位
@@ -92,7 +92,7 @@ public:
     std::string getStateText() const;
 
     // 進行這個事件，回傳這次得到的總分；每種事件自己決定怎麼玩
-    virtual int play() noexcept(false) = 0;
+    virtual int play(const std::string& playerName) noexcept(false) = 0;
 };
 
 // ---------------------------------------------------------------------
@@ -108,13 +108,13 @@ private:
     Scene readScene(const DataRecord& record, int number) const noexcept(false);
 
     // 進行一段對話，回傳這段得到的分數
-    int playScene(int index) noexcept(false);
+    int playScene(int index, const std::string& playerName) noexcept(false);
 
 public:
     ChoiceEvent(const DataRecord& record) noexcept(false);
 
     // 覆寫 Event::play()
-    int play() noexcept(false);
+    int play(const std::string& playerName) noexcept(false);
 };
 
 class KeywordEvent : public Event
@@ -130,7 +130,7 @@ public:
     KeywordEvent(const DataRecord& record) noexcept(false);
 
     // 覆寫 Event::play()
-    int play() noexcept(false);
+    int play(const std::string& playerName) noexcept(false);
 };
 
 #endif
