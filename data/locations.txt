@@ -12,22 +12,22 @@
 # =====================================================================
 
 id=1
-name=待填入
-description=待填入
+name=博雅103
+description=博雅教學館的大教室，今天下午在這裡舉辦交換學生說明會。
 final=0
 
 id=2
-name=待填入
-description=待填入
+name=普通404
+description=普通教學館四樓的教室，每週三下午是初級西班牙文課。
 final=0
 
 id=3
-name=待填入
-description=待填入
+name=五九麵館
+description=校園附近的人氣麵館，中午總是一位難求。
 final=0
 
 # 最終地點（初步架構第 5 步的 NEW）
 id=4
-name=待填入
-description=待填入
+name=醉月湖
+description=傍晚的醉月湖，湖畔的長椅旁有幾隻鴨子悠閒地游著。
 final=1
