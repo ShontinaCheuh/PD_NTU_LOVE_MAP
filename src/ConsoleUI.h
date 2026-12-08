@@ -16,7 +16,7 @@
 //   ────────────────────────────────────────
 //
 //   ◆ 事件清單
-//     ★ 1. 標題
+//     NEW 1. 標題
 //   ┌ 對話
 //   │ 第一行（太長會自動換行）
 //   └───────────────────────────────────────
@@ -56,7 +56,7 @@ void printBox(const std::string& label, const std::string& text);
 // 印出一個選項，例如「  [1] 選項文字」
 void printOption(int number, const std::string& text);
 
-// 印出清單中的一項，marker 是前面的符號（例如 ★），太長換行時會對齊文字開頭
+// 印出清單中的一項，marker 是前面的符號（例如 NEW、◎），太長換行時會對齊文字開頭
 void printItem(const std::string& marker, const std::string& text);
 
 // 印出一行「欄位名稱＋內容」，例如「  熟悉度    30」，內容會上下對齊
@@ -87,6 +87,30 @@ int readNumber(const std::string& prompt, int min, int max) noexcept(false);
 
 // 程式中止前呼叫：Windows 雙擊執行時，等玩家按 Enter 才關閉視窗（Mac 不需要，什麼都不做）
 void waitBeforeExit();
+
+// ---------- 彩色像素地圖 ----------
+
+// 像素圖用的顏色控制碼（r、g、b 是 0~255）；background 為 true 是背景色，false 是文字顏色。
+// 終端機不支援真彩色時自動換成最接近的 256 色；關閉顏色時回傳空字串
+std::string rgbColor(int r, int g, int b, bool background);
+
+// 印出地圖：picture 是彩色像素地圖的每一行（第一行的寬度就是地圖寬度），
+// fallback 是「文字版地圖」每個選項的文字（編號從 1 開始）。
+// 終端機能顯示顏色、是真的終端機視窗而且夠寬時畫彩色地圖；否則畫文字版（例如舊版 Windows、視窗太窄）
+void printMap(const std::vector<std::string>& picture, const std::vector<std::string>& fallback);
+
+// 玩家在地圖畫面的操作：number 是按下的數字鍵（1、2、3…）；
+// 點擊地圖時 number 是 0，column、row 是點到地圖的第幾欄、第幾行（從 0 開始）
+struct MapInput
+{
+    int number;
+    int column;
+    int row;
+};
+
+// 等玩家點擊地圖或按數字鍵 1~maxNumber（不用按 Enter）。
+// 若不是真的終端機、不能顯示顏色，或數字超過 9，則改成一般的「輸入編號再按 Enter」
+MapInput readMapInput(const std::string& prompt, int maxNumber) noexcept(false);
 
 // 計算一段文字在終端機上佔幾格（中文全形字佔 2 格，顏色控制碼不佔格）
 int displayWidth(const std::string& text);

@@ -1,6 +1,8 @@
 #include <iostream>
 #include <stdexcept>
 #include <cstdlib>   // system()
+#include <cstring>   // strlen()
+#include <cstdio>    // sscanf()：拆解滑鼠點擊的控制碼
 #include "ConsoleUI.h"
 #include "DataLoader.h"
 #ifdef _WIN32
@@ -9,6 +11,8 @@
 #include <sys/ioctl.h>    // Mac / Linux：取得終端機視窗大小
 #include <sys/select.h>   // Mac / Linux：等待輸入時可以設定時間上限
 #include <unistd.h>
+#include <termios.h>      // Mac / Linux：讀地圖點擊時，暫時改成「按一個鍵就讀一個鍵」
+#include <csignal>        // Mac / Linux：按 Ctrl+C 中止時，先把終端機設定恢復原狀
 #endif
 using namespace std;
 
@@ -233,6 +237,13 @@ static int widthOverride = 0;
 // 分兩欄時，元件不直接印出，而是把每一行存進這裡，最後再左右合併印出（nullptr 表示直接印出）
 static vector<string>* captureLines = nullptr;
 
+// 記錄彩色地圖畫在畫面上的哪裡，玩家點擊時才知道點到地圖的哪一格
+static int outputRow = 0;          // 清空畫面後已經印了幾行（游標在第幾行）
+static int mapScreenRow = -1;      // 彩色地圖第一行是畫面的第幾行；-1 表示畫面上沒有彩色地圖
+static int mapCaptureIndex = -1;   // 兩欄排版時，地圖從左欄暫存的第幾行開始
+static int mapLineCount = 0;       // 彩色地圖有幾行
+static int mapPixelWidth = 0;      // 彩色地圖有幾欄
+
 static int screenWidth()
 {
     if(widthOverride > 0)
@@ -282,6 +293,7 @@ static void emitLine(const string& content)
     }
     beginLine(MARGIN + content);
     cout << "\n";
+    outputRow++;
 }
 
 // 印出很多行，每一行前面加上 firstPrefix（第一行）或 restPrefix（其餘行）
@@ -465,7 +477,8 @@ enum PageItemKind
     ITEM_ANSWER,    // 已經回答完的輸入（提示＋玩家輸入的內容）
     ITEM_COLUMNS_BEGIN,   // 兩欄區塊開始（後面的元件放左欄）
     ITEM_COLUMNS_NEXT,    // 換到右欄
-    ITEM_COLUMNS_END      // 兩欄區塊結束
+    ITEM_COLUMNS_END,     // 兩欄區塊結束
+    ITEM_MAP              // 地圖（text1 是彩色地圖、text2 是文字版地圖，每行用 \n 隔開）
 };
 
 // 畫過的一個元件；text1、text2、number 依種類存放需要的資料
@@ -631,6 +644,7 @@ static void drawAnswer(const string& prompt, const string& answer)
 {
     beginLine(promptLine(prompt) + answer);
     cout << "\n";
+    outputRow++;
 }
 
 // 「按 Enter 繼續 ▼」那一行：靠右對齊
@@ -640,6 +654,57 @@ static void drawEnterHint()
     int space = screenWidth() - displayWidth(hint);
     beginLine(MARGIN + repeatSymbol(" ", space) + paint("按 Enter 繼續 ", theme().highlight, false)
               + paint("▼", theme().ornament, false));
+}
+
+// 把用 \n 串起來的多行文字切開
+static vector<string> splitLines(const string& text)
+{
+    vector<string> lines;
+    if(text == "")
+        return lines;
+    size_t start = 0;
+    while(true)
+    {
+        size_t end = text.find('\n', start);
+        if(end == string::npos)
+        {
+            lines.push_back(text.substr(start));
+            return lines;
+        }
+        lines.push_back(text.substr(start, end - start));
+        start = end + 1;
+    }
+}
+
+// 彩色地圖要幾格寬；不能畫彩色地圖時（沒有顏色、不是真的終端機）回傳 0
+static int mapWidthNeeded(const string& picture)
+{
+    if(!colorEnabled || !interactive || picture == "")
+        return 0;
+    return displayWidth(splitLines(picture)[0]);
+}
+
+static void drawMap(const string& picture, const string& fallback)
+{
+    int width = mapWidthNeeded(picture);
+    // 若可以畫彩色地圖，而且畫面夠寬，則畫彩色地圖，並記下它畫在第幾行
+    if(width > 0 && screenWidth() >= width)
+    {
+        vector<string> lines = splitLines(picture);
+        if(captureLines != nullptr)
+            mapCaptureIndex = static_cast<int>(captureLines->size());
+        else
+            mapScreenRow = outputRow;
+        mapLineCount = static_cast<int>(lines.size());
+        mapPixelWidth = width;
+        for(int i = 0; i < static_cast<int>(lines.size()); i++)
+            emitLine(lines[i] + baseStyle());
+        return;
+    }
+    // 否則畫文字版地圖：和以前一樣的編號選項
+    vector<string> options = splitLines(fallback);
+    for(int i = 0; i < static_cast<int>(options.size()); i++)
+        drawOption(i + 1, options[i]);
 }
 
 // 依照紀錄畫出一個元件
@@ -659,6 +724,7 @@ static void drawPageItem(const PageItem& item)
         case ITEM_BLANK:   drawBlank(); break;
         case ITEM_NOTE:    drawNote(item.text1); break;
         case ITEM_ANSWER:  drawAnswer(item.text1, item.text2); break;
+        case ITEM_MAP:     drawMap(item.text1, item.text2); break;
         default:           break;   // 兩欄區塊的標記由 drawPage() 處理
     }
 }
@@ -677,8 +743,29 @@ static void drawColumns(int begin, int next, int end)
 {
     int width = screenWidth();
 
-    // 若畫面不夠寬，則維持一欄：左欄的元件畫完接著畫右欄的元件，最後一樣用星形線收尾
-    if(width < TWO_COLUMN_MIN_WIDTH)
+    // 決定兩欄寬度：右欄（狀態）至少 46 格，放得下好感度進度條；中間留 5 格放分隔線
+    const int GAP = 5;
+    int rightWidth = (width - GAP) * 2 / 5;
+    if(rightWidth < 46)
+        rightWidth = 46;
+    int leftWidth = width - GAP - rightWidth;
+
+    // 若左欄有彩色地圖，則左欄至少要和地圖一樣寬
+    for(int i = begin + 1; i < next; i++)
+    {
+        int mapWidth = 0;
+        if(pageLog[i].kind == ITEM_MAP)
+            mapWidth = mapWidthNeeded(pageLog[i].text1);
+        if(mapWidth > leftWidth)
+        {
+            leftWidth = mapWidth;
+            rightWidth = width - GAP - leftWidth;
+        }
+    }
+
+    // 若畫面不夠寬（或放了地圖後右欄太窄），則維持一欄：
+    // 左欄的元件畫完接著畫右欄的元件，最後一樣用星形線收尾
+    if(width < TWO_COLUMN_MIN_WIDTH || rightWidth < 46)
     {
         for(int i = begin + 1; i < end; i++)
             drawPageItem(pageLog[i]);
@@ -687,20 +774,16 @@ static void drawColumns(int begin, int next, int end)
         return;
     }
 
-    // 決定兩欄寬度：右欄（狀態）至少 46 格，放得下好感度進度條；中間留 5 格放分隔線
-    const int GAP = 5;
-    int rightWidth = (width - GAP) * 2 / 5;
-    if(rightWidth < 46)
-        rightWidth = 46;
-    int leftWidth = width - GAP - rightWidth;
-
     // 分別把左欄、右欄的元件「畫」進兩份暫存的行裡
     vector<string> left;
     vector<string> right;
     widthOverride = leftWidth;
     captureLines = &left;
+    mapCaptureIndex = -1;
     for(int i = begin + 1; i < next; i++)
         drawPageItem(pageLog[i]);
+    int leftMapIndex = mapCaptureIndex;   // 地圖在左欄的第幾行（-1 表示左欄沒有彩色地圖）
+    mapCaptureIndex = -1;
     widthOverride = rightWidth;
     captureLines = &right;
     for(int i = next + 1; i < end; i++)
@@ -713,6 +796,8 @@ static void drawColumns(int begin, int next, int end)
     if(static_cast<int>(right.size()) > rowCount)
         rowCount = static_cast<int>(right.size());
     string separator = "  " + paint("│", theme().line, false) + "  ";
+    if(leftMapIndex >= 0)
+        mapScreenRow = outputRow + leftMapIndex;
     for(int i = 0; i < rowCount; i++)
     {
         string leftPart = "";
@@ -772,6 +857,8 @@ static void drawPage(int from)
 // 清空畫面並把每一格都塗上底色（不清除頁面紀錄）
 static void paintBackground()
 {
+    outputRow = 0;
+    mapScreenRow = -1;
     if(colorEnabled)
     {
         int columns = 0;
@@ -832,8 +919,11 @@ void initConsole()
     clearScreen();
 }
 
+static void leaveMouseMode();
+
 void restoreConsole(bool clear)
 {
+    leaveMouseMode();   // 若還在等地圖點擊（例如發生錯誤），則先關掉滑鼠回報
     // 若有用顏色，則先恢復成終端機原本的顏色
     if(colorEnabled)
         cout << "\033[0m" << flush;
@@ -912,6 +1002,31 @@ void printField(const string& label, const string& value)
 void printBlankLine()
 {
     addItem(ITEM_BLANK, "", "", 0);
+}
+
+void printMap(const vector<string>& picture, const vector<string>& fallback)
+{
+    // 多行文字用 \n 串起來存進一個元件，重畫時再切開
+    string pictureText = "";
+    for(int i = 0; i < static_cast<int>(picture.size()); i++)
+        pictureText = pictureText + (i > 0 ? "\n" : "") + picture[i];
+    string fallbackText = "";
+    for(int i = 0; i < static_cast<int>(fallback.size()); i++)
+        fallbackText = fallbackText + (i > 0 ? "\n" : "") + fallback[i];
+    addItem(ITEM_MAP, pictureText, fallbackText, 0);
+}
+
+string rgbColor(int r, int g, int b, bool background)
+{
+    if(!colorEnabled)
+        return "";
+    Color c;
+    c.r = r;
+    c.g = g;
+    c.b = b;
+    // 256 色表的 16~231 是 6 x 6 x 6 的顏色方塊：每個顏色分成 0~5 六級
+    c.code = 16 + 36 * ((r * 5 + 127) / 255) + 6 * ((g * 5 + 127) / 255) + (b * 5 + 127) / 255;
+    return colorCode(background ? 48 : 38, c);
 }
 
 void beginTwoColumns()
@@ -1138,4 +1253,278 @@ int readNumber(const string& prompt, int min, int max) noexcept(false)
             drawNote(note);
         }
     }
+}
+
+// =====================================================================
+// 地圖點擊
+//
+// 平常的輸入要按 Enter 才讀得到；點地圖時改成「按一個鍵就讀一個鍵」，並請終端機回報滑鼠點擊：
+//   Mac / Linux：用 termios 關掉「整行輸入」與回顯，再送出 \033[?1000h\033[?1006h，
+//                終端機就會在點擊時送來一串文字 \033[<0;欄;行M
+//   Windows：    用 SetConsoleMode 開啟滑鼠輸入（並關掉「快速編輯」，否則點擊會變成反白選取），
+//                再用 ReadConsoleInputW 讀到 MOUSE_EVENT
+// 讀完一定要恢復原狀，否則遊戲結束後終端機會怪怪的（打字看不到、滑鼠亂跳出文字）
+// =====================================================================
+
+#ifdef _WIN32
+static DWORD savedInputMode = 0;
+static bool mouseModeOn = false;
+
+// 按 Ctrl+C 關閉時，先把輸入模式恢復原狀，再交給 Windows 預設的處理（結束程式）
+static BOOL WINAPI handleControlKey(DWORD type)
+{
+    if(mouseModeOn)
+        SetConsoleMode(GetStdHandle(STD_INPUT_HANDLE), savedInputMode);
+    return FALSE;
+}
+
+static void enterMouseMode()
+{
+    HANDLE input = GetStdHandle(STD_INPUT_HANDLE);
+    GetConsoleMode(input, &savedInputMode);
+    // 0x0010 = 滑鼠輸入、0x0008 = 視窗大小事件、0x0080 = 讓「快速編輯」的設定生效；
+    // 關掉 0x0040 快速編輯（點擊會變成選取文字）與 0x0200 VT 輸入（滑鼠會變成文字而不是事件）
+    DWORD mode = (savedInputMode | 0x0010 | 0x0008 | 0x0080) & ~static_cast<DWORD>(0x0040 | 0x0200);
+    SetConsoleMode(input, mode);
+    SetConsoleCtrlHandler(handleControlKey, TRUE);
+    mouseModeOn = true;
+}
+
+static void leaveMouseMode()
+{
+    if(!mouseModeOn)
+        return;
+    // 丟掉還沒讀的輸入事件（例如滑鼠放開、按鍵放開），才不會跑到下一次輸入裡
+    FlushConsoleInputBuffer(GetStdHandle(STD_INPUT_HANDLE));
+    SetConsoleMode(GetStdHandle(STD_INPUT_HANDLE), savedInputMode);
+    SetConsoleCtrlHandler(handleControlKey, FALSE);
+    mouseModeOn = false;
+}
+#else
+static struct termios savedTermios;
+static volatile sig_atomic_t mouseModeOn = 0;
+
+static void leaveMouseMode()
+{
+    if(!mouseModeOn)
+        return;
+    // 這裡可能在 Ctrl+C 的處理函式中執行，所以用 write() 而不是 cout
+    const char* off = "\033[?1006l\033[?1000l";
+    if(write(STDOUT_FILENO, off, strlen(off)) < 0)
+    {
+        // 寫不出去也沒關係，至少把鍵盤設定恢復
+    }
+    tcsetattr(STDIN_FILENO, TCSANOW, &savedTermios);
+    tcflush(STDIN_FILENO, TCIFLUSH);   // 丟掉還沒讀的輸入（例如晚到的滑鼠訊號），才不會跑到下一次輸入裡
+    mouseModeOn = 0;
+}
+
+// 按 Ctrl+C 中止時：先恢復終端機設定，再用系統預設的方式結束程式
+static void handleInterrupt(int signalNumber)
+{
+    leaveMouseMode();
+    signal(signalNumber, SIG_DFL);
+    raise(signalNumber);
+}
+
+static void enterMouseMode()
+{
+    tcgetattr(STDIN_FILENO, &savedTermios);
+    struct termios raw = savedTermios;
+    raw.c_lflag = raw.c_lflag & ~(ICANON | ECHO);   // 不用按 Enter、打的字不顯示
+    raw.c_cc[VMIN] = 1;
+    raw.c_cc[VTIME] = 0;
+    tcsetattr(STDIN_FILENO, TCSANOW, &raw);
+    signal(SIGINT, handleInterrupt);
+    signal(SIGTERM, handleInterrupt);
+    mouseModeOn = 1;
+    cout << "\033[?1000h\033[?1006h" << flush;   // 開啟滑鼠點擊回報（SGR 格式）
+}
+
+// 讀一個位元組；waitMilliseconds 內沒有東西時回傳 false
+static bool readByte(char& c, int waitMilliseconds)
+{
+    if(!inputReady(waitMilliseconds))
+        return false;
+    return read(STDIN_FILENO, &c, 1) == 1;
+}
+#endif
+
+// 終端機的第 screenColumn 欄、第 screenRow 行（從 0 開始，以目前看得到的視窗為準）
+// 換算成地圖的第幾欄、第幾行；沒有點在彩色地圖上時回傳 false
+static bool screenToMap(int screenColumn, int screenRow, int& column, int& row)
+{
+    if(mapScreenRow < 0)
+        return false;
+    int columns = 0;
+    int rows = 0;
+    getTerminalSize(columns, rows);
+    // 若這一頁比視窗還長，則畫面已經往上捲了幾行（游標停在最後一行）
+    int scrolled = outputRow - (rows - 1);
+    if(scrolled < 0)
+        scrolled = 0;
+    column = screenColumn - static_cast<int>(MARGIN.length());
+    row = screenRow - (mapScreenRow - scrolled);
+    return column >= 0 && column < mapPixelWidth && row >= 0 && row < mapLineCount;
+}
+
+// 若視窗大小改變，則重畫整頁
+static void redrawIfResized(int& lastColumns, int& lastRows)
+{
+    int columns = 0;
+    int rows = 0;
+    getTerminalSize(columns, rows);
+    if(columns != lastColumns || rows != lastRows)
+    {
+        lastColumns = columns;
+        lastRows = rows;
+        redrawPage();
+    }
+}
+
+// 等待一次點擊或數字鍵；結果放進 result
+static void waitMapClick(int maxNumber, MapInput& result) noexcept(false)
+{
+    int lastColumns = 0;
+    int lastRows = 0;
+    getTerminalSize(lastColumns, lastRows);
+#ifdef _WIN32
+    HANDLE input = GetStdHandle(STD_INPUT_HANDLE);
+    while(true)
+    {
+        if(WaitForSingleObject(input, 100) != WAIT_OBJECT_0)
+        {
+            redrawIfResized(lastColumns, lastRows);
+            continue;
+        }
+        INPUT_RECORD event;
+        DWORD count = 0;
+        if(!ReadConsoleInputW(input, &event, 1, &count) || count == 0)
+            throw runtime_error("輸入已結束，遊戲中止");
+
+        // 按下數字鍵
+        if(event.EventType == KEY_EVENT && event.Event.KeyEvent.bKeyDown)
+        {
+            wchar_t key = event.Event.KeyEvent.uChar.UnicodeChar;
+            if(key >= L'1' && key <= L'9' && key - L'0' <= maxNumber)
+            {
+                result.number = key - L'0';
+                return;
+            }
+        }
+        // 按下滑鼠左鍵（dwEventFlags 是 0 表示「按下」，不是移動或捲動）
+        if(event.EventType == MOUSE_EVENT && event.Event.MouseEvent.dwEventFlags == 0
+           && (event.Event.MouseEvent.dwButtonState & FROM_LEFT_1ST_BUTTON_PRESSED))
+        {
+            // 滑鼠位置是以整個緩衝區計算，要扣掉視窗目前捲到的位置
+            CONSOLE_SCREEN_BUFFER_INFO info;
+            GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &info);
+            int x = event.Event.MouseEvent.dwMousePosition.X - info.srWindow.Left;
+            int y = event.Event.MouseEvent.dwMousePosition.Y - info.srWindow.Top;
+            if(screenToMap(x, y, result.column, result.row))
+                return;
+        }
+    }
+#else
+    while(true)
+    {
+        char c = 0;
+        if(!inputReady(100))
+        {
+            redrawIfResized(lastColumns, lastRows);
+            continue;
+        }
+        // 讀不到東西或按 Ctrl+D 表示輸入結束
+        if(read(STDIN_FILENO, &c, 1) != 1 || c == 4)
+            throw runtime_error("輸入已結束，遊戲中止");
+
+        if(c >= '1' && c <= '9' && c - '0' <= maxNumber)
+        {
+            result.number = c - '0';
+            return;
+        }
+        // 滑鼠點擊：\033[<按鍵;欄;行M（M 是按下、m 是放開；欄、行從 1 開始）
+        if(c != 27)
+            continue;
+        string sequence = "";
+        while(readByte(c, 50) && sequence.length() < 30)
+        {
+            sequence = sequence + c;
+            // 控制碼的最後一個字是 @ 到 ~ 之間的字元（例如 M），讀到就結束
+            if(sequence.length() > 1 && c >= '@' && c <= '~')
+                break;
+        }
+        if(sequence.length() < 3 || sequence.substr(0, 2) != "[<" || sequence[sequence.length() - 1] != 'M')
+            continue;
+        int button = 0;
+        int x = 0;
+        int y = 0;
+        if(sscanf(sequence.c_str(), "[<%d;%d;%dM", &button, &x, &y) != 3)
+            continue;
+        // 只要左鍵按下（button 是 0；加了 32 是拖曳、64 是滾輪）
+        if((button & ~(4 | 8 | 16)) != 0)
+            continue;
+        if(screenToMap(x - 1, y - 1, result.column, result.row))
+        {
+            // 點擊會送兩次：按下（M）和放開（m）。等「放開」也收到再結束，
+            // 否則關掉滑鼠模式後才到的「放開」會被當成文字印在畫面上（例如 ^[[<0;10;31m）
+            string release = "";
+            while(readByte(c, 300) && release.length() < 30)
+            {
+                release = release + c;
+                if(c == 'm' || c == 'M')
+                    break;
+            }
+            return;
+        }
+    }
+#endif
+}
+
+MapInput readMapInput(const string& prompt, int maxNumber) noexcept(false)
+{
+    MapInput result;
+    result.number = 0;
+    result.column = -1;
+    result.row = -1;
+
+    // 若不能用滑鼠（測試檔輸入、沒有顏色）或選項超過 9 個，則改用一般的輸入編號
+    if(!interactive || !colorEnabled || maxNumber > 9)
+    {
+        result.number = readNumber(prompt + "（輸入編號 1~" + to_string(maxNumber) + "）：",
+                                   1, maxNumber);
+        return result;
+    }
+
+    string fullPrompt = prompt + "（點擊地圖上的地點，或按數字鍵 1~" + to_string(maxNumber) + "）";
+    beginLine(promptLine(fullPrompt));
+    cout << flush;
+    waitingInput = true;
+    waitingEnter = false;
+    waitingPrompt = fullPrompt;
+
+    enterMouseMode();
+    try
+    {
+        waitMapClick(maxNumber, result);
+    }
+    catch(...)
+    {
+        // 不管發生什麼事，都要先恢復終端機設定再把例外丟出去
+        leaveMouseMode();
+        waitingInput = false;
+        throw;
+    }
+    leaveMouseMode();
+    waitingInput = false;
+
+    // 和一般輸入一樣，把這次的回答記下來並換行
+    string answer = "（點擊地圖）";
+    if(result.number > 0)
+        answer = to_string(result.number);
+    cout << answer;
+    cout << "\n";
+    outputRow++;
+    record(ITEM_ANSWER, fullPrompt, answer, 0);
+    return result;
 }

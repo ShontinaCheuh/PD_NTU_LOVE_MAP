@@ -27,6 +27,14 @@ bool Player::hasItem(int itemId) const
     return false;
 }
 
+vector<int> Player::getItemIds() const
+{
+    vector<int> ids;
+    for(int i = 0; i < static_cast<int>(this->items.size()); i++)
+        ids.push_back(this->items[i].getId());
+    return ids;
+}
+
 void Player::showProfile() const
 {
     string list = "";

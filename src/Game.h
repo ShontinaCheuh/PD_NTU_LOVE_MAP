@@ -8,6 +8,7 @@
 #include "Location.h"
 #include "Item.h"
 #include "Event.h"
+#include "CampusMap.h"
 
 // =====================================================================
 // Game：遊戲本體，負責讀取所有資料，並依照初步架構的 6 個畫面串起整個流程
@@ -21,10 +22,10 @@
 // 畫面與函式的對應（初步架構）：
 //   1. 介紹文字   showIntro()
 //   2. 介紹角色   chooseLead()
-//   3. 主界面     showMainMenu()   → 選地點 → playEvent()（第 4 步）
+//   3. 主界面     showMainMenu()   → 點地圖選地點 → playEvent()（第 4 步）
 //   5. 全部完成   showCompletion()      中繼畫面（不是主界面），顯示新出現的最終地點
 //                 showFinalLocation()   進入最終地點，結算好感度
-//   6. 結局介面   showEnding()          依好感度顯示 HE 或 BE
+//   6. 結局介面   showEnding()          依好感度顯示 HE 或 BE（可以接一個結局事件，讓結局也有選項）
 // =====================================================================
 
 class Game
@@ -57,6 +58,8 @@ private:
     std::string heText;
     std::string beTitle;
     std::string beText;
+    int heEventId;           // HE 要接著演的事件（endings.txt 的 he_event，0 = 沒有，只顯示 he_text）
+    int beEventId;           // BE 要接著演的事件（be_event）
 
     // ---------- 讀取資料（Game.cpp 上半部） ----------
     void loadIntro() noexcept(false);
@@ -80,7 +83,7 @@ private:
     void showEnding();
 
     // ---------- 流程輔助 ----------
-    void showMap(bool finalOnly) const;
+    void showMap(CampusMap& map, bool finalOnly) const;
     void showEventList() const;
     void showStatus() const;
     void playEvent(Event* event);
@@ -89,8 +92,15 @@ private:
     void unlockNextEvent();
     int countCompleted() const;
     bool isRouteCompleted() const;
-    int readLocationId() const;
+    int readLocationId(const CampusMap& map, bool finalOnly) const;
     int findEndingIndex(int leadId) const;
+    int findEventIndex(int eventId) const;
+    // 這個事件是不是某個結局要演的事件（he_event、be_event）；結局事件不會出現在事件清單裡
+    bool isEndingEvent(int eventId) const;
+    // 讀結局的 he_event、be_event（沒寫回傳 0）
+    int readEndingEventId(const DataRecord& ending, const std::string& key) const noexcept(false);
+    // 演出結局事件：告訴事件玩家有哪些道具，再呼叫 play()（結局事件的分數不會改變好感度）
+    void playEndingEvent(int eventId);
     Event* findRouteEvent(int locationId) const;
     int findLocationIndex(int locationId) const;
     int findItemIndex(int itemId) const;

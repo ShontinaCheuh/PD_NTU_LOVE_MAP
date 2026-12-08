@@ -2,6 +2,7 @@
 #define EVENT_H
 
 #include <string>
+#include <vector>
 #include "Config.h"
 #include "DataLoader.h"
 
@@ -23,6 +24,12 @@
 //   e. 分數 -> 好感度 -> 文本               → play() 回傳總分，由 Game 換算成好感度
 //   f. 布林值 -> 道具 -> 文本               → itemFlag，由 Game 發道具
 //
+// 依道具改變劇情：
+//   - 選項可以直接給某個道具（giveN_i），一個事件可以給好幾種道具
+//   - 對話段落可以設條件：玩家有某些道具才出現（needN）、沒有某些道具才出現（lackN）
+//   Game 在 play() 之前用 setOwnedItems() 告訴事件玩家有哪些道具，
+//   play() 之後用 getGainedItems() 拿到這次得到的道具
+//
 // 設計：Event 是抽象父類別，放所有事件共用的資料；
 //       「怎麼玩這個事件」寫在子類別的 play()（多型）。
 //       Game 只用 Event* 呼叫 play()，不需要知道是哪一種事件。
@@ -40,12 +47,15 @@ enum EventState
 struct Scene
 {
     std::string text;
+    std::vector<int> needItems;      // 玩家要有這些道具，這段才會出現（空的 = 沒有條件）
+    std::vector<int> lackItems;      // 玩家不能有這些道具，這段才會出現
     int optionCount;
     std::string optionText[MAX_OPTIONS];
     std::string optionReply[MAX_OPTIONS];
     int optionScore[MAX_OPTIONS];    // 選了這個選項分數加減多少
     int optionFamiliarity[MAX_OPTIONS]; // 選了這個選項熟悉度加減多少
     bool optionItem[MAX_OPTIONS];    // 選了這個選項是否獲得道具
+    int optionGive[MAX_OPTIONS];     // 選了這個選項直接獲得的道具代號，0 = 沒有
 };
 
 class Event
@@ -66,6 +76,13 @@ protected:
     int score;               // 這次遊玩累積的分數
     bool itemFlag;           // 這次遊玩是否觸發「獲得道具」
     int familiarityScore;    // 這次遊玩累積的熟悉度
+    std::vector<int> ownedItems;    // 玩家目前擁有的道具代號（含這次事件中剛得到的）
+    std::vector<int> gainedItems;   // 這次遊玩透過 giveN_i 得到的道具代號
+
+    // 玩家是否有這個道具
+    bool ownsItem(int itemId) const;
+    // 選項給道具時呼叫：記錄下來，並讓後面的對話段落馬上看得到
+    void gainItem(int itemId);
 
     // 依照總分顯示結果文字（子類別的 play() 最後呼叫）
     void showResult(const std::string& playerName) const;
@@ -85,6 +102,13 @@ public:
     // 這次遊玩累積的熟悉度（play() 之後由 Game 加到熟悉度）
     int getFamiliarityScore() const;
     bool canStart(int affection, bool hasItem)const;
+
+    // play() 之前由 Game 呼叫：告訴事件玩家目前有哪些道具（用來判斷 needN、lackN）
+    void setOwnedItems(const std::vector<int>& itemIds);
+    // play() 之後由 Game 呼叫：這次透過選項得到的道具代號
+    std::vector<int> getGainedItems() const;
+    // 這個事件用到的所有道具代號（giveN_i、needN、lackN），給 Game 檢查 items.txt 有沒有
+    virtual std::vector<int> getUsedItemIds() const;
 
     EventState getState() const;
     void setState(EventState s);
@@ -107,14 +131,21 @@ private:
     // 從資料中讀取第 number 段對話（dialogueN、choiceN_1、scoreN_1、itemN_1…）
     Scene readScene(const DataRecord& record, int number) const noexcept(false);
 
-    // 進行一段對話，回傳這段得到的分數
-    int playScene(int index, const std::string& playerName) noexcept(false);
+    // 這段對話的道具條件是否成立（needN、lackN）
+    bool isSceneShown(const Scene& scene) const;
+    // 從第 from 段開始（含），還有幾段會出現
+    int countShownScenes(int from) const;
+
+    // 進行一段對話，回傳這段得到的分數；number、total 是畫面上「對話 3/7」的數字
+    int playScene(int index, int number, int total, const std::string& playerName) noexcept(false);
 
 public:
     ChoiceEvent(const DataRecord& record) noexcept(false);
 
     // 覆寫 Event::play()
     int play(const std::string& playerName) noexcept(false);
+    // 覆寫 Event::getUsedItemIds()
+    std::vector<int> getUsedItemIds() const;
 };
 
 class KeywordEvent : public Event

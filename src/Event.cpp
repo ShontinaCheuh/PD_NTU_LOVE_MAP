@@ -104,6 +104,62 @@ int Event::getRequiredItemId() const
     return this->requiredItemId;
 }
 
+bool Event::ownsItem(int itemId) const
+{
+    for(int i = 0; i < static_cast<int>(this->ownedItems.size()); i++)
+    {
+        if(this->ownedItems[i] == itemId)
+            return true;
+    }
+    return false;
+}
+
+void Event::gainItem(int itemId)
+{
+    if(this->ownsItem(itemId))
+        return;
+    this->ownedItems.push_back(itemId);
+    this->gainedItems.push_back(itemId);
+}
+
+void Event::setOwnedItems(const vector<int>& itemIds)
+{
+    this->ownedItems = itemIds;
+}
+
+vector<int> Event::getGainedItems() const
+{
+    return this->gainedItems;
+}
+
+vector<int> Event::getUsedItemIds() const
+{
+    // 一般的事件沒有用到 giveN_i、needN、lackN
+    return vector<int>();
+}
+
+// 把「4,5,6」這種用逗號分開的道具代號，拆成整數放進 list；有不是整數的就丟出例外
+static void readItemList(const DataRecord& record, const string& key, vector<int>& list) noexcept(false)
+{
+    if(!record.hasKey(key))
+        return;
+    string text = record.getValue(key);
+    string part = "";
+    for(int i = 0; i <= static_cast<int>(text.length()); i++)
+    {
+        if(i == static_cast<int>(text.length()) || text[i] == ',')
+        {
+            part = trim(part);
+            if(part == "" || part.find_first_not_of("0123456789") != string::npos)
+                throw logic_error(record.where(key) + " 要寫道具代號，多個用逗號分開，例如 4,5");
+            list.push_back(stoi(part));
+            part = "";
+        }
+        else
+            part += text[i];
+    }
+}
+
 bool Event::canStart(int affection, bool hasItem) const
 {
     if(affection < this->requiredAffection)
@@ -152,6 +208,8 @@ Scene ChoiceEvent::readScene(const DataRecord& record, int number) const noexcep
     string n = to_string(number);
     scene.text = record.getText("dialogue" + n);
     scene.optionCount = 0;
+    readItemList(record, "need" + n, scene.needItems);
+    readItemList(record, "lack" + n, scene.lackItems);
 
     // 依序讀 choiceN_1、choiceN_2、choiceN_3；有寫的才算一個選項
     for(int i = 1; i <= MAX_OPTIONS; i++)
@@ -162,6 +220,12 @@ Scene ChoiceEvent::readScene(const DataRecord& record, int number) const noexcep
             scene.optionText[scene.optionCount] = record.getText("choice" + key);
             scene.optionScore[scene.optionCount] = record.getInt("score" + key);
             scene.optionItem[scene.optionCount] = (record.getInt("item" + key) == 1);
+
+            // 直接給道具可以不寫，不寫就是 0（沒有）
+            if(record.hasKey("give" + key))
+                scene.optionGive[scene.optionCount] = record.getInt("give" + key);
+            else
+                scene.optionGive[scene.optionCount] = 0;
 
             // 熟悉度可以不寫，不寫就是 0
             if(record.hasKey("fam" + key))
@@ -180,13 +244,58 @@ Scene ChoiceEvent::readScene(const DataRecord& record, int number) const noexcep
     return scene;
 }
 
-int ChoiceEvent::playScene(int index, const string& playerName) noexcept(false)
+bool ChoiceEvent::isSceneShown(const Scene& scene) const
+{
+    for(int i = 0; i < static_cast<int>(scene.needItems.size()); i++)
+    {
+        if(!this->ownsItem(scene.needItems[i]))
+            return false;
+    }
+    for(int i = 0; i < static_cast<int>(scene.lackItems.size()); i++)
+    {
+        if(this->ownsItem(scene.lackItems[i]))
+            return false;
+    }
+    return true;
+}
+
+int ChoiceEvent::countShownScenes(int from) const
+{
+    int count = 0;
+    for(int i = from; i < this->sceneCount; i++)
+    {
+        if(this->isSceneShown(this->scenes[i]))
+            count++;
+    }
+    return count;
+}
+
+vector<int> ChoiceEvent::getUsedItemIds() const
+{
+    vector<int> ids;
+    for(int i = 0; i < this->sceneCount; i++)
+    {
+        const Scene& scene = this->scenes[i];
+        for(int j = 0; j < static_cast<int>(scene.needItems.size()); j++)
+            ids.push_back(scene.needItems[j]);
+        for(int j = 0; j < static_cast<int>(scene.lackItems.size()); j++)
+            ids.push_back(scene.lackItems[j]);
+        for(int j = 0; j < scene.optionCount; j++)
+        {
+            if(scene.optionGive[j] != 0)
+                ids.push_back(scene.optionGive[j]);
+        }
+    }
+    return ids;
+}
+
+int ChoiceEvent::playScene(int index, int number, int total, const string& playerName) noexcept(false)
 {
     const Scene& scene = this->scenes[index];
 
     // c. 對話
     printBlankLine();
-    printBox("對話 " + to_string(index + 1) + "/" + to_string(this->sceneCount),
+    printBox("對話 " + to_string(number) + "/" + to_string(total),
          replacePlayerName(scene.text, playerName));
 
     // 若這段沒有選項，則只是對話，分數不變
@@ -210,6 +319,9 @@ int ChoiceEvent::playScene(int index, const string& playerName) noexcept(false)
     // 若這個選項會給道具，則把布林值設為 true
     if(scene.optionItem[choice - 1])
         this->itemFlag = true;
+    // 若這個選項直接給道具，則記下來（Game 在事件結束後發給玩家）
+    if(scene.optionGive[choice - 1] != 0)
+        this->gainItem(scene.optionGive[choice - 1]);
     // 熟悉度直接累加；分數則回傳給 play() 加總
     this->familiarityScore = this->familiarityScore + scene.optionFamiliarity[choice - 1];
     return scene.optionScore[choice - 1];
@@ -221,17 +333,24 @@ int ChoiceEvent::play(const string& playerName) noexcept(false)
     this->score = 0;
     this->itemFlag = false;
     this->familiarityScore = 0;
+    this->gainedItems.clear();
 
     // b. 文本介紹
     printSection("事件｜" + this->title);
     printText(replacePlayerName(this->intro, playerName));
 
-    // c、d. 一段一段進行對話（類似迴圈），每段的分數加起來
+    // c、d. 一段一段進行對話（類似迴圈），每段的分數加起來；道具條件不成立的段落跳過
+    int number = 0;
     for(int i = 0; i < this->sceneCount; i++)
     {
-        this->score = this->score + this->playScene(i, playerName);
+        if(!this->isSceneShown(this->scenes[i]))
+            continue;
+        number++;
+        // 已經演完的段數 + 從這段開始還會出現的段數 = 總段數（選項給的道具可能改變後面的段落）
+        int total = number - 1 + this->countShownScenes(i);
+        this->score = this->score + this->playScene(i, number, total, playerName);
         // 若後面還有對話，則按 Enter 換到下一頁
-        if(i < this->sceneCount - 1)
+        if(this->countShownScenes(i + 1) > 0)
         {
             waitEnter();
             printSection("事件｜" + this->title);
