@@ -481,11 +481,14 @@ void Game::showEventList() const
             marker = mutedText("·");
 
         // 若事件還沒開放，則不顯示標題，保留神秘感
+        // 狀態文字和地圖一樣：已通關用淡色標示，可前往的不另外標示
         string line = to_string(i + 1) + ". ";
         if(e->getState() == LOCKED)
             line = line + mutedText("？？？（未開放）");
+        else if(e->getState() == COMPLETED)
+            line = line + e->getTitle() + "＠" + placeName + mutedText("（已通關）");
         else
-            line = line + e->getTitle() + "＠" + placeName + "（" + e->getStateText() + "）";
+            line = line + e->getTitle() + "＠" + placeName;
         printItem(marker, line);
     }
 }
