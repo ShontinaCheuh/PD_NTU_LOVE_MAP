@@ -195,15 +195,8 @@ int ChoiceEvent::playScene(int index, const string& playerName) noexcept(false)
 
     // d. 選擇
     printBlankLine();
-   for(int i = 0; i < scene.optionCount; i++)
-{
-    string option = replacePlayerName(scene.optionText[i], playerName);
-
-    cout << "[DEBUG] 玩家姓名：" << playerName << endl;
-    cout << "[DEBUG] 替換後選項：" << option << endl;
-
-    printOption(i + 1, option);
-}
+    for(int i = 0; i < scene.optionCount; i++)
+        printOption(i + 1, replacePlayerName(scene.optionText[i], playerName));
     printBlankLine();
     int choice = readNumber("你的選擇：", 1, scene.optionCount);
 
