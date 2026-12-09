@@ -32,7 +32,6 @@ class Sprite
 private:
     int width;          // 縮小後的寬（像素，也就是佔幾欄）
     int height;         // 縮小後的高（像素）
-    int cellWidth;      // 在畫面上佔幾欄
     int offsetX;        // 從原圖左邊界到角色左邊，縮小後是幾欄
     int fullWidth;      // 整張原圖縮小後是幾欄（左右翻轉時用）
     int sourceHeight;   // 角色在原圖中的高度（裁掉空白後）
@@ -47,7 +46,6 @@ public:
 
     int getWidth() const;
     int getHeight() const;
-    int getCellWidth() const;
     int getOffsetX() const;
     int getFullWidth() const;
     int getSourceHeight() const;

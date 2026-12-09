@@ -27,12 +27,6 @@ const int SCENE_TOP = 2;      // 場景第 0 行在畫面的第幾行（前面�
 const int SCENE_LEFT = 3;     // 場景第 0 欄在畫面的第幾欄（前面是 2 格空白＋左框線）
 const int EXTRA_ROWS = 8;     // 場景以外要幾行（標題、上下框線、下方最多 4 行文字，最後一行留空避免畫面捲動）
 const int EXTRA_COLUMNS = 6;  // 場景以外要幾欄（左邊 2 格空白、左右框線、右邊留一點空）
-// 畫法：
-//   false（預設）：每一格只印空白、用背景色上色。背景色一定會填滿整格，換到哪種終端機、哪種字型都一樣；
-//                 一格只有一個顏色，上下的細節是 true 的一半
-//   true：一格印「▀」畫上下兩個像素，比較細緻；但有些終端機用字型畫「▀」，上半塊不剛好是半格，
-//        畫面會出現一條條橫線（Mac 的「終端機」App、Claude 的終端機都會）
-const bool USE_HALF_BLOCK = false;
 const string BACKGROUND = "#f7eef2";   // 和遊戲的底色（粉霧主題）一樣
 const string EXIT_PURPLE = "#8c7aae";  // 和「目前狀態」一樣的薰衣草紫
 const string EXIT_LIGHT = "#c9bedf";
@@ -176,10 +170,10 @@ void WalkScene::drawBackground(bool doorOpen)
 // 腳底對齊 FEET_Y（imageLeft 是實際座標）。flip 為 true 時左右翻轉（面向右的圖變成面向左）
 void WalkScene::drawSprite(const Sprite& sprite, int imageLeft, bool flip)
 {
-    int x = imageLeft + (flip ? (sprite.getFullWidth() - sprite.getOffsetX() - sprite.getCellWidth())
+    int x = imageLeft + (flip ? (sprite.getFullWidth() - sprite.getOffsetX() - sprite.getWidth())
                               : sprite.getOffsetX());
     int feet = this->scaled(FEET_Y);
-    this->fillRect(x + this->scaled(4), feet + 1, sprite.getCellWidth() - this->scaled(8), this->scaled(1), "#ead9e1");   // 腳底的影子
+    this->fillRect(x + this->scaled(4), feet + 1, sprite.getWidth() - this->scaled(8), this->scaled(1), "#ead9e1");   // 腳底的影子
     int top = feet - sprite.getHeight() + 1;
     for(int j = 0; j < sprite.getHeight(); j++)
     {
@@ -270,7 +264,8 @@ void WalkScene::drawAll(int girlX, int pose, bool faceLeft, bool doorOpen, bool 
 // 輸出
 // =====================================================================
 
-// 標題、框框和場景的每一行（場景的畫法見最上面的 USE_HALF_BLOCK）；
+// 標題、框框和場景的每一行。場景每一格只印空白、用背景色上色：背景色一定填滿整格，
+// 不管哪種終端機、字型都一樣（用「▀」的話，有些終端機上半塊不剛好是半格，會出現細橫線）；
 // 和左邊一格顏色一樣時就不再印顏色控制碼（底色大多相同，可以少印很多字，畫面大時重畫才不會卡）
 vector<string> WalkScene::sceneLines() const
 {
@@ -285,9 +280,8 @@ vector<string> WalkScene::sceneLines() const
     for(int row = 0; row < this->sceneHeight / 2; row++)
     {
         string line = frame + "│";
-        string lastTop = "";
-        string lastBottom = "";
-        for(int x = 0; x < this->sceneWidth && !USE_HALF_BLOCK; x++)
+        string lastColor = "";
+        for(int x = 0; x < this->sceneWidth; x++)
         {
             // 上下兩個像素合成一格：其中一個是底色時用另一個（角色的邊緣才不會變淡），否則取平均
             SpritePixel p = this->canvas[(row * 2) * this->sceneWidth + x];
@@ -310,22 +304,10 @@ vector<string> WalkScene::sceneLines() const
                 p.b = (p.b * weight1 + below.b * weight2) / (weight1 + weight2);
             }
             string color = colorOf(p, true);
-            if(color != lastBottom)
+            if(color != lastColor)
                 line += color;
             line += " ";
-            lastBottom = color;
-        }
-        for(int x = 0; x < this->sceneWidth && USE_HALF_BLOCK; x++)
-        {
-            string top = colorOf(this->canvas[(row * 2) * this->sceneWidth + x], false);
-            string bottom = colorOf(this->canvas[(row * 2 + 1) * this->sceneWidth + x], true);
-            if(top != lastTop)
-                line += top;
-            if(bottom != lastBottom)
-                line += bottom;
-            line += "▀";
-            lastTop = top;
-            lastBottom = bottom;
+            lastColor = color;
         }
         // 框線要用底色當背景，所以先恢復成一般文字顏色再畫
         line += mutedText("") + frame + "│";
@@ -416,7 +398,7 @@ bool WalkScene::play(bool reachHE) noexcept(false)
             }
 
             int maleX = this->scaled(MALE_X);
-            int maxX = maleX - this->girlStand.getCellWidth();
+            int maxX = maleX - this->girlStand.getWidth();
             if(girlX < 0)
                 girlX = (this->scaled(DOOR_X) + maxX) / 2;   // 一開始站在中間
             if(girlX > maxX)

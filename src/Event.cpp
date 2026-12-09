@@ -32,8 +32,6 @@ Event::Event(const DataRecord& record)
       goodResult(record.getText("good")),
       badResult(record.getText("bad")),
       rewardItemId(record.getInt("reward")),
-      requiredAffection(record.hasKey("reqAffection") ? record.getInt("reqAffection") : 0),
-      requiredItemId(record.hasKey("reqItem") ? record.getInt("reqItem") : 0),
       state(LOCKED),
       score(0),
       itemFlag(false),
@@ -90,20 +88,6 @@ void Event::setState(EventState s)
     this->state = s;
 }
 
-string Event::getStateText() const
-{
-    if(this->state == COMPLETED)
-        return "已通關";
-    if(this->state == AVAILABLE)
-        return "可";
-    return "未開放";
-}
-
-int Event::getRequiredItemId() const
-{
-    return this->requiredItemId;
-}
-
 bool Event::ownsItem(int itemId) const
 {
     for(int i = 0; i < static_cast<int>(this->ownedItems.size()); i++)
@@ -158,15 +142,6 @@ static void readItemList(const DataRecord& record, const string& key, vector<int
         else
             part += text[i];
     }
-}
-
-bool Event::canStart(int affection, bool hasItem) const
-{
-    if(affection < this->requiredAffection)
-        return false;
-    if(this->requiredItemId != 0 && !hasItem)
-        return false;
-    return true;
 }
 
 void Event::showResult(const string& playerName) const
@@ -362,50 +337,6 @@ int ChoiceEvent::play(const string& playerName) noexcept(false)
     return this->score;
 }
 
-KeywordEvent::KeywordEvent(const DataRecord& record) noexcept(false)
-    : Event(record),
-      prompt(record.getText("dialogue1")),
-      keyword(record.getText("keyword")),
-      rightScore(record.getInt("rightScore")),
-      wrongScore(record.getInt("wrongScore")),
-      rewardOnRight(record.hasKey("rewardOnRight") ? (record.getInt("rewardOnRight") == 1) : false)
-{
-}
-
-int KeywordEvent::play(const string& playerName) noexcept(false)
-{
-    // a. 內建：分數 0、布林值 = false
-    this->score = 0;
-    this->itemFlag = false;
-
-    // b. 文本介紹
-    printSection("事件｜" + this->title);
-    printText(replacePlayerName(this->intro, playerName));
-
-    // c. 顯示問題對話
-    printBlankLine();
-    printBox("對話", replacePlayerName(this->prompt, playerName));
-
-    // d. 玩家輸入文字，檢查是否包含關鍵字
-    printBlankLine();
-    string answer = readLine("你的回答：");
-
-    if(answer.find(this->keyword) != string::npos)
-    {
-        this->score = this->rightScore;
-        if(this->rewardOnRight)
-            this->itemFlag = true;
-    }
-    else
-    {
-        this->score = this->wrongScore;
-    }
-
-    // e. 總分 -> 文本
-    this->showResult(playerName);
-    return this->score;
-}
-
 // =====================================================================
 // 【給沈的擴充說明】
 //
@@ -432,10 +363,6 @@ int KeywordEvent::play(const string& playerName) noexcept(false)
 //    再寫一個 bool canStart(int affection, bool hasItem) const，
 //    並在 Game::unlockNextEvent() 或 Game::showMainMenu() 選地點時呼叫。
 //
-// 3. 每個選項自己的回應文字
-//    可以在 Scene 加 reply[MAX_OPTIONS]，events.txt 加 replyN_1 欄位，
-//    在 playScene() 選完之後先顯示該選項的回應。
-//
-// 4. 對話數量上限
+// 3. 對話數量上限
 //    一個事件最多幾段對話、每段最多幾個選項，改 Config.h 的 MAX_SCENES、MAX_OPTIONS。
 // =====================================================================

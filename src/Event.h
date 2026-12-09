@@ -64,8 +64,6 @@ protected:
     int id;
     int leadId;              // 屬於哪位男主角的路線
     int locationId;          // 在哪個地點發生
-    int requiredAffection;
-    int requiredItemId;
     std::string title;
     std::string intro;       // 開場介紹
     std::string goodResult;  // 總分 >= 0 時顯示的結果文字
@@ -97,11 +95,9 @@ public:
     int getLocationId() const;
     std::string getTitle() const;
     int getRewardItemId() const;
-    int getRequiredItemId() const;
     bool getItemFlag() const;
     // 這次遊玩累積的熟悉度（play() 之後由 Game 加到熟悉度）
     int getFamiliarityScore() const;
-    bool canStart(int affection, bool hasItem)const;
 
     // play() 之前由 Game 呼叫：告訴事件玩家目前有哪些道具（用來判斷 needN、lackN）
     void setOwnedItems(const std::vector<int>& itemIds);
@@ -112,8 +108,6 @@ public:
 
     EventState getState() const;
     void setState(EventState s);
-    // 回傳「未開放」「可」「已通關」
-    std::string getStateText() const;
 
     // 進行這個事件，回傳這次得到的總分；每種事件自己決定怎麼玩
     virtual int play(const std::string& playerName) noexcept(false) = 0;
@@ -146,22 +140,6 @@ public:
     int play(const std::string& playerName) noexcept(false);
     // 覆寫 Event::getUsedItemIds()
     std::vector<int> getUsedItemIds() const;
-};
-
-class KeywordEvent : public Event
-{
-private:
-    std::string prompt;       // 提示問題或對話文字
-    std::string keyword;      // 正確關鍵字
-    int rightScore;           // 答對加幾分
-    int wrongScore;           // 答錯扣幾分（或加幾分）
-    bool rewardOnRight;       // 答對是否觸發獲得道具
-
-public:
-    KeywordEvent(const DataRecord& record) noexcept(false);
-
-    // 覆寫 Event::play()
-    int play(const std::string& playerName) noexcept(false);
 };
 
 #endif

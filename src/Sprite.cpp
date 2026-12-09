@@ -4,7 +4,7 @@
 #include "Sprite.h"
 using namespace std;
 
-Sprite::Sprite() : width(0), height(0), cellWidth(0), offsetX(0), fullWidth(0), sourceHeight(0)
+Sprite::Sprite() : width(0), height(0), offsetX(0), fullWidth(0), sourceHeight(0)
 {
 }
 
@@ -92,32 +92,21 @@ void Sprite::load(const string& path, int targetHeight, int referenceHeight) noe
     int imageWidth = atoi(nextToken(file).c_str());
     int imageHeight = atoi(nextToken(file).c_str());
     int maxValue = atoi(nextToken(file).c_str());
-    if((magic != "P3" && magic != "P6") || imageWidth <= 0 || imageHeight <= 0 || maxValue != 255)
-        throw runtime_error(path + " 不是 PPM 圖檔（要 P3 或 P6、每個顏色 0~255）");
+    if(magic != "P6" || imageWidth <= 0 || imageHeight <= 0 || maxValue != 255)
+        throw runtime_error(path + " 不是 PPM 圖檔（要 P6、每個顏色 0~255）");
 
     // 讀出原圖每個像素
     vector<SpritePixel> original(imageWidth * imageHeight);
-    if(magic == "P6")
+    // 檔頭後面固定一個空白字元，接著是二進位的 r g b（一次讀完比較快）
+    file.get();
+    vector<char> bytes(imageWidth * imageHeight * 3);
+    if(!file.read(&bytes[0], bytes.size()))
+        throw runtime_error(path + " 的像素數量不夠");
+    for(int i = 0; i < imageWidth * imageHeight; i++)
     {
-        // P6：檔頭後面固定一個空白字元，接著是二進位的 r g b（一次讀完比較快）
-        file.get();
-        vector<char> bytes(imageWidth * imageHeight * 3);
-        if(!file.read(&bytes[0], bytes.size()))
-            throw runtime_error(path + " 的像素數量不夠");
-        for(int i = 0; i < imageWidth * imageHeight; i++)
-        {
-            original[i].r = static_cast<unsigned char>(bytes[i * 3]);
-            original[i].g = static_cast<unsigned char>(bytes[i * 3 + 1]);
-            original[i].b = static_cast<unsigned char>(bytes[i * 3 + 2]);
-        }
-    }
-    else
-    {
-        for(int i = 0; i < imageWidth * imageHeight; i++)
-        {
-            if(!(file >> original[i].r >> original[i].g >> original[i].b))
-                throw runtime_error(path + " 的像素數量不夠");
-        }
+        original[i].r = static_cast<unsigned char>(bytes[i * 3]);
+        original[i].g = static_cast<unsigned char>(bytes[i * 3 + 1]);
+        original[i].b = static_cast<unsigned char>(bytes[i * 3 + 2]);
     }
 
     // 左上角的顏色當成透明；同時找出不透明像素的範圍（上下左右）
@@ -150,10 +139,9 @@ void Sprite::load(const string& path, int targetHeight, int referenceHeight) noe
     if(referenceHeight <= 0)
         referenceHeight = cutHeight;
     this->height = cutHeight * targetHeight / referenceHeight;
-    this->cellWidth = cutWidth * targetHeight / referenceHeight;
-    if(this->height < 1 || this->cellWidth < 1)
+    this->width = cutWidth * targetHeight / referenceHeight;
+    if(this->height < 1 || this->width < 1)
         throw runtime_error(path + " 的角色太小了");
-    this->width = this->cellWidth;
     this->offsetX = left * targetHeight / referenceHeight;
     this->fullWidth = imageWidth * targetHeight / referenceHeight;
 
@@ -222,11 +210,6 @@ int Sprite::getWidth() const
 int Sprite::getHeight() const
 {
     return this->height;
-}
-
-int Sprite::getCellWidth() const
-{
-    return this->cellWidth;
 }
 
 int Sprite::getOffsetX() const
