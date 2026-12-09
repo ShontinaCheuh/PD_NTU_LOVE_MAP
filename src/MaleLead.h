@@ -21,6 +21,7 @@ class MaleLead : public Character
 private:
     int id;
     std::string chooseText;   // 選擇這位男主角後顯示的文字（「你將和 xxx ……」）
+    std::string sprite;       // 結局前走路畫面的小人圖檔名（data/sprites/ 裡，不含 .ppm）
     int affection;            // 好感度
     int familiarity;          // 熟悉度
 
@@ -30,6 +31,7 @@ public:
 
     int getId() const;
     std::string getChooseText() const;
+    std::string getSprite() const;
     int getAffection() const;
     int getFamiliarity() const;
 

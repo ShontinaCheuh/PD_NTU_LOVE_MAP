@@ -72,9 +72,3 @@ NTULoveMap
 
 # macOS 系統檔
 .DS_Store
-
-# 結局畫面預覽的執行檔
-EndingPreview
-
-# 結局前走路畫面的預覽程式與小人圖檔（還在製作中，先不上傳）
-preview/

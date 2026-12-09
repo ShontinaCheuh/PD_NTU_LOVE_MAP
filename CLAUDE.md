@@ -29,7 +29,7 @@ g++ -std=c++17 src/*.cpp -o NTULoveMap && ./NTULoveMap
 - Events unlock **in file order** within the chosen lead's route.
 - An event's total score is added to affection, clamped to the range set in `Config.h`.
 - Each chosen option's `score` adds to affection and its optional `fam` adds to familiarity.
-- The ending is HE if affection is at least `he_threshold` and familiarity is at least `he_familiarity` (optional, default 0) in `endings.txt`, otherwise BE.
+- Before the ending, `WalkScene` shows a live screen. The heroine walks with ←/→ using sprites from `data/sprites/*.ppm`, loaded by `Sprite`, with the lead's image set by `sprite=` in `characters.txt`. Walking to the door gives BE. Walking to the lead gives HE only if affection is at least `he_threshold` and familiarity is at least `he_familiarity` (optional, default 0) in `endings.txt`, otherwise BE. The scene scales with the window size, from a 100×70 px base up to 140 px tall. `showFinalLocation` suggests fullscreen. With piped input or a window smaller than 106×43, it falls back to a 1/2 text choice, so smoke tests must answer one more `你的選擇：` prompt.
 - "Play again" in `main()` builds a fresh `Game`. `Game` is non-copyable because it owns `new`'d `Event*`s.
 
 **Polymorphism points.**

@@ -1,6 +1,8 @@
 #include <iostream>
+#include <fstream>
 #include <stdexcept>
 #include "Game.h"
+#include "WalkScene.h"
 #include "Config.h"
 #include "ConsoleUI.h"
 using namespace std;
@@ -122,10 +124,32 @@ Event* Game::createEvent(const DataRecord& record) const noexcept(false)
     throw logic_error(record.where("type") + " 是不認得的事件類型：" + type);
 }
 
+// data/sprites/ 裡有沒有這個小人圖檔
+static bool spriteExists(const string& name)
+{
+    ifstream file((SPRITE_FOLDER + name + ".ppm").c_str());
+    return static_cast<bool>(file);
+}
+
 void Game::checkData() const noexcept(false)
 {
     if(this->leads.size() == 0)
         throw logic_error("characters.txt 至少要有一位男主角");
+
+    // 結局前走路畫面的小人圖檔：女主角三張、每位男主角一張（遊戲一開始就檢查，不要玩到最後才發現少圖）
+    const string girlImages[3] = {"girl_stand", "girl_walk_a", "girl_walk_b"};
+    for(int i = 0; i < 3; i++)
+    {
+        if(!spriteExists(girlImages[i]))
+            throw runtime_error("找不到女主角的小人圖檔 " + SPRITE_FOLDER + girlImages[i] + ".ppm");
+    }
+    for(int i = 0; i < static_cast<int>(this->leads.size()); i++)
+    {
+        if(!spriteExists(this->leads[i].getSprite()))
+            throw runtime_error("characters.txt 中 " + this->leads[i].getName() + " 的 sprite="
+                                + this->leads[i].getSprite() + " 找不到圖檔 " + SPRITE_FOLDER
+                                + this->leads[i].getSprite() + ".ppm");
+    }
 
     int normalCount = 0;
     int finalCount = 0;
@@ -449,6 +473,9 @@ void Game::showFinalLocation(int finalLocationId)
     printField("熟悉度", to_string(lead.getFamiliarity()));
     printBlankLine();
     printText(mutedText("結算完成，即將進入結局……"));
+    // 下一個畫面（走路畫面）會依視窗大小縮放，視窗越大小人畫得越清楚
+    if(canUseLiveScreen())
+        printText(accentText("建議把終端機視窗放到全螢幕，畫面更清楚"));
     waitEnter();
 }
 
@@ -457,9 +484,10 @@ void Game::showEnding()
 {
     MaleLead& lead = this->leads[this->leadIndex];
 
-    // 分數 -> BE / HE：若好感度和熟悉度都達到門檻，則進入 HE，否則進入 BE
-    // TODO：之後若有更多結局（例如依道具），在這裡擴充判斷
-    if(lead.getAffection() >= this->heThreshold && lead.getFamiliarity() >= this->heFamiliarity)
+    // 最後的選擇：女主角走向出口（BE）或走向男主角（好感度和熟悉度都達到門檻才是 HE，否則 BE）
+    bool reachHE = lead.getAffection() >= this->heThreshold && lead.getFamiliarity() >= this->heFamiliarity;
+    WalkScene walk(lead.getSprite(), lead.getName());
+    if(walk.play(reachHE))
     {
         printHeader("HAPPY ENDING｜" + this->heTitle);
         printBlankLine();

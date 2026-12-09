@@ -1,17 +1,21 @@
 #include <iostream>
+#include <fstream>   // moveToProgramFolder()：檢查資料檔在不在
 #include <stdexcept>
 #include <cstdlib>   // system()
 #include <cstring>   // strlen()
 #include <cstdio>    // sscanf()：拆解滑鼠點擊的控制碼
 #include "ConsoleUI.h"
 #include "DataLoader.h"
+#include "Config.h"
 #ifdef _WIN32
 #include <windows.h>      // Windows：設定終端機編碼、顏色、取得視窗大小、等待輸入
+#include <direct.h>       // Windows：_chdir()，切換目前的資料夾
 #else
 #include <sys/ioctl.h>    // Mac / Linux：取得終端機視窗大小
 #include <sys/select.h>   // Mac / Linux：等待輸入時可以設定時間上限
 #include <unistd.h>
 #include <termios.h>      // Mac / Linux：讀地圖點擊時，暫時改成「按一個鍵就讀一個鍵」
+#include <ctime>          // Mac / Linux：nanosleep()，播放動畫時暫停一下
 #include <csignal>        // Mac / Linux：按 Ctrl+C 中止時，先把終端機設定恢復原狀
 #endif
 using namespace std;
@@ -897,6 +901,29 @@ static void redrawPage()
     cout << flush;
 }
 
+void moveToProgramFolder(const string& programPath)
+{
+    // 若在目前的資料夾就找得到資料檔，則不用切換
+    ifstream test((DATA_FOLDER + "intro.txt").c_str());
+    if(test)
+        return;
+    // 執行檔的路徑（例如 /Users/xxx/PD_NTU_LOVE_MAP/NTULoveMap）去掉最後的檔名，就是它所在的資料夾
+    size_t slash = programPath.find_last_of("/\\");
+    if(slash == string::npos)
+        return;
+    string folder = programPath.substr(0, slash);
+    if(folder == "")
+        folder = "/";
+#ifdef _WIN32
+    _chdir(folder.c_str());
+#else
+    if(chdir(folder.c_str()) != 0)
+    {
+        // 切換失敗就維持原樣，之後讀檔時會顯示「找不到資料檔」
+    }
+#endif
+}
+
 void initConsole()
 {
 #ifdef _WIN32
@@ -1114,9 +1141,10 @@ static bool inputReady(int milliseconds)
     fd_set inputSet;
     FD_ZERO(&inputSet);
     FD_SET(STDIN_FILENO, &inputSet);
+    // 微秒（tv_usec）不能超過 999999，所以超過 1 秒的部分放在秒（tv_sec）
     struct timeval timeout;
-    timeout.tv_sec = 0;
-    timeout.tv_usec = milliseconds * 1000;
+    timeout.tv_sec = milliseconds / 1000;
+    timeout.tv_usec = (milliseconds % 1000) * 1000;
     return select(STDIN_FILENO + 1, &inputSet, nullptr, nullptr, &timeout) > 0;
 #endif
 }
@@ -1527,4 +1555,162 @@ MapInput readMapInput(const string& prompt, int maxNumber) noexcept(false)
     outputRow++;
     record(ITEM_ANSWER, fullPrompt, answer, 0);
     return result;
+}
+
+// =====================================================================
+// 即時操作的畫面（結局前的走路畫面）
+//
+// 和地圖點擊一樣用「按一個鍵就讀一個鍵」＋滑鼠回報（enterMouseMode），差別是：
+//   - 等待有時間上限（沒按鍵時，走路畫面要把女主角換回站立的圖）
+//   - 方向鍵也要讀：Mac / Linux 收到的是 \033[D（左）、\033[C（右）；
+//     有些終端機（「應用程式游標鍵」模式）送 \033OD、\033OC，兩種都要認得
+//   - 畫面不記進頁面紀錄，每次直接從左上角重畫
+// =====================================================================
+
+bool canUseLiveScreen()
+{
+    return interactive && colorEnabled;
+}
+
+void getScreenSize(int& columns, int& rows)
+{
+    getTerminalSize(columns, rows);
+}
+
+void beginLiveScreen()
+{
+    paintBackground();
+    enterMouseMode();
+    cout << "\033[?25l" << flush;   // 隱藏游標，重畫時才不會看到游標跳來跳去
+}
+
+void endLiveScreen()
+{
+    cout << "\033[?25h" << flush;   // 恢復顯示游標
+    leaveMouseMode();
+    clearScreen();
+}
+
+void drawLiveScreen(const vector<string>& lines)
+{
+    string out = baseStyle() + "\033[H";
+    for(int i = 0; i < static_cast<int>(lines.size()); i++)
+        out += baseStyle() + MARGIN + lines[i] + baseStyle() + "\033[K\n";
+    out += baseStyle() + "\033[J";   // 清掉下面多的舊內容（用底色）
+    cout << out << flush;
+}
+
+void pauseScreen(int milliseconds)
+{
+#ifdef _WIN32
+    Sleep(milliseconds);
+#else
+    struct timespec t;
+    t.tv_sec = milliseconds / 1000;
+    t.tv_nsec = (milliseconds % 1000) * 1000000L;
+    nanosleep(&t, nullptr);
+#endif
+}
+
+LiveInput readLiveInput(int waitMilliseconds) noexcept(false)
+{
+    LiveInput result;
+    result.key = LIVE_NONE;
+    result.column = -1;
+    result.row = -1;
+#ifdef _WIN32
+    HANDLE input = GetStdHandle(STD_INPUT_HANDLE);
+    DWORD start = GetTickCount();
+    while(true)
+    {
+        // 還可以等多久（其他事件，例如滑鼠移動、按鍵放開，也會讓等待結束，所以要扣掉已經等的時間）
+        int left = waitMilliseconds - static_cast<int>(GetTickCount() - start);
+        if(left < 0)
+            left = 0;
+        if(WaitForSingleObject(input, left) != WAIT_OBJECT_0)
+            return result;
+        INPUT_RECORD event;
+        DWORD count = 0;
+        if(!ReadConsoleInputW(input, &event, 1, &count) || count == 0)
+            throw runtime_error("輸入已結束，遊戲中止");
+        if(event.EventType == KEY_EVENT && event.Event.KeyEvent.bKeyDown)
+        {
+            WORD code = event.Event.KeyEvent.wVirtualKeyCode;
+            wchar_t letter = event.Event.KeyEvent.uChar.UnicodeChar;
+            if(code == VK_LEFT || letter == L'a' || letter == L'A')
+                result.key = LIVE_LEFT;
+            else if(code == VK_RIGHT || letter == L'd' || letter == L'D')
+                result.key = LIVE_RIGHT;
+            else if(code == VK_RETURN || code == VK_SPACE)
+                result.key = LIVE_ENTER;
+            else
+                result.key = LIVE_OTHER;
+            return result;
+        }
+        if(event.EventType == MOUSE_EVENT && event.Event.MouseEvent.dwEventFlags == 0
+           && (event.Event.MouseEvent.dwButtonState & FROM_LEFT_1ST_BUTTON_PRESSED))
+        {
+            CONSOLE_SCREEN_BUFFER_INFO info;
+            GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &info);
+            result.key = LIVE_CLICK;
+            result.column = event.Event.MouseEvent.dwMousePosition.X - info.srWindow.Left;
+            result.row = event.Event.MouseEvent.dwMousePosition.Y - info.srWindow.Top;
+            return result;
+        }
+    }
+#else
+    char c = 0;
+    if(!inputReady(waitMilliseconds))
+        return result;
+    // 讀不到東西或按 Ctrl+D 表示輸入結束
+    if(read(STDIN_FILENO, &c, 1) != 1 || c == 4)
+        throw runtime_error("輸入已結束，遊戲中止");
+    if(c == '\r' || c == '\n' || c == ' ')
+        result.key = LIVE_ENTER;
+    else if(c == 'a' || c == 'A')
+        result.key = LIVE_LEFT;
+    else if(c == 'd' || c == 'D')
+        result.key = LIVE_RIGHT;
+    else if(c != 27)
+        result.key = LIVE_OTHER;
+    else
+    {
+        // 控制碼：方向鍵或滑鼠
+        string sequence = "";
+        while(readByte(c, 50) && sequence.length() < 30)
+        {
+            sequence = sequence + c;
+            if(sequence.length() > 1 && c >= '@' && c <= '~')
+                break;
+        }
+        result.key = LIVE_OTHER;
+        int button = 0;
+        int x = 0;
+        int y = 0;
+        if(sequence.length() >= 2 && sequence[0] == '[' && sequence[1] == '<')
+        {
+            // 滑鼠：\033[<按鍵;欄;行M 是按下、最後是 m 是放開；只要左鍵按下
+            if(sequence[sequence.length() - 1] == 'M'
+               && sscanf(sequence.c_str(), "[<%d;%d;%dM", &button, &x, &y) == 3
+               && (button & ~(4 | 8 | 16)) == 0)
+            {
+                result.key = LIVE_CLICK;
+                result.column = x - 1;
+                result.row = y - 1;
+            }
+            else
+                result.key = LIVE_NONE;   // 滑鼠放開、移動：當作沒有按鍵
+        }
+        else if(sequence.length() >= 2 && (sequence[0] == '[' || sequence[0] == 'O'))
+        {
+            // 方向鍵：\033[D、\033OD，按著 Shift 時是 \033[1;2D；最後一個字 D 是左、C 是右
+            char last = sequence[sequence.length() - 1];
+            if(last == 'D')
+                result.key = LIVE_LEFT;
+            else if(last == 'C')
+                result.key = LIVE_RIGHT;
+        }
+    }
+    return result;
+#endif
 }
