@@ -39,14 +39,20 @@ private:
     std::vector<Event*> events;
     // 玩家選定男主角後要走的事件，只是指向 events 裡的物件，不需要另外 delete
     std::vector<Event*> route;
+    // 主界面地圖上要顯示的地點代號（只有這位男主角路線會去的地點，依事件順序）
+    // 地圖上的編號 1、2、3… 就是這個 vector 的位置 + 1
+    std::vector<int> mapLocationIds;
     int leadIndex;            // 玩家選的男主角在 leads 中的位置
 
     // 來自 intro.txt
     std::string title;
     std::string introText;
     std::string rulesText;
-    // 來自 endings.txt
+    // 來自 endings.txt：每位男主角各有一筆結局，先全部讀進來，選定男主角後再取出他的那一筆
+    std::vector<DataRecord> endingRecords;
+    int finalLocationId;     // 這位男主角的最終地點
     int heThreshold;
+    int heFamiliarity;       // 進入 HE 需要的熟悉度（endings.txt 沒寫就是 0）
     std::string heTitle;
     std::string heText;
     std::string beTitle;
@@ -79,11 +85,12 @@ private:
     void showStatus() const;
     void playEvent(Event* event);
     void prepareRoute() noexcept(false);
+    void prepareEnding() noexcept(false);
     void unlockNextEvent();
     int countCompleted() const;
     bool isRouteCompleted() const;
     int readLocationId() const;
-    int findFinalLocationId() const;
+    int findEndingIndex(int leadId) const;
     Event* findRouteEvent(int locationId) const;
     int findLocationIndex(int locationId) const;
     int findItemIndex(int itemId) const;

@@ -9,7 +9,7 @@ using namespace std;
 // 建立與釋放
 // =====================================================================
 
-Game::Game() noexcept(false) : player("玩家"), leadIndex(-1), heThreshold(0)
+Game::Game() noexcept(false) : player("玩家"), leadIndex(-1), finalLocationId(-1), heThreshold(0), heFamiliarity(0)
 {
     try
     {
@@ -90,14 +90,19 @@ void Game::loadEvents() noexcept(false)
 
 void Game::loadEndings() noexcept(false)
 {
-    vector<DataRecord> records = loadRecords("endings.txt");
-    if(records.size() == 0)
+    // 每位男主角一筆結局；要等玩家選了男主角，prepareEnding() 才取出需要的那一筆
+    this->endingRecords = loadRecords("endings.txt");
+    if(this->endingRecords.size() == 0)
         throw logic_error("endings.txt 是空的");
-    this->heThreshold = records[0].getInt("he_threshold");
-    this->heTitle = records[0].getText("he_title");
-    this->heText = records[0].getText("he_text");
-    this->beTitle = records[0].getText("be_title");
-    this->beText = records[0].getText("be_text");
+    // 先把整數欄位讀一次，若有填錯，則一開始就丟出例外，不用等玩到結局才發現
+    for(int i = 0; i < static_cast<int>(this->endingRecords.size()); i++)
+    {
+        this->endingRecords[i].getInt("lead");
+        this->endingRecords[i].getInt("location");
+        this->endingRecords[i].getInt("he_threshold");
+        if(this->endingRecords[i].hasKey("he_familiarity"))
+            this->endingRecords[i].getInt("he_familiarity");
+    }
 }
 
 Event* Game::createEvent(const DataRecord& record) const noexcept(false)
@@ -151,6 +156,51 @@ void Game::checkData() const noexcept(false)
         if(e->getRewardItemId() != 0 && this->findItemIndex(e->getRewardItemId()) == -1)
             throw logic_error(name + " 的 reward=" + to_string(e->getRewardItemId()) + " 在 items.txt 找不到");
     }
+
+    // 檢查代號沒有重複（有多位男主角時，資料是好幾個人分開填的，容易撞號）
+    for(int i = 0; i < static_cast<int>(this->leads.size()); i++)
+    {
+        if(this->findLeadIndex(this->leads[i].getId()) != i)
+            throw logic_error("characters.txt 中 id=" + to_string(this->leads[i].getId()) + " 重複了");
+    }
+    for(int i = 0; i < static_cast<int>(this->locations.size()); i++)
+    {
+        if(this->findLocationIndex(this->locations[i].getId()) != i)
+            throw logic_error("locations.txt 中 id=" + to_string(this->locations[i].getId()) + " 重複了");
+    }
+    for(int i = 0; i < static_cast<int>(this->events.size()); i++)
+    {
+        for(int j = 0; j < i; j++)
+        {
+            if(this->events[j]->getId() == this->events[i]->getId())
+                throw logic_error("events.txt 中 id=" + to_string(this->events[i]->getId()) + " 重複了");
+        }
+    }
+
+    // 檢查每位男主角都有事件、有結局，而且結局的地點是最終地點
+    for(int i = 0; i < static_cast<int>(this->leads.size()); i++)
+    {
+        int leadId = this->leads[i].getId();
+        bool hasEvent = false;
+        for(int j = 0; j < static_cast<int>(this->events.size()); j++)
+        {
+            if(this->events[j]->getLeadId() == leadId)
+                hasEvent = true;
+        }
+        if(!hasEvent)
+            throw logic_error("events.txt 中沒有 lead=" + to_string(leadId) + " 的事件，這位男主角無法遊玩");
+
+        int endingIndex = this->findEndingIndex(leadId);
+        if(endingIndex == -1)
+            throw logic_error("endings.txt 中沒有 lead=" + to_string(leadId) + " 的結局");
+
+        const DataRecord& ending = this->endingRecords[endingIndex];
+        int locIndex = this->findLocationIndex(ending.getInt("location"));
+        if(locIndex == -1)
+            throw logic_error(ending.where("location") + " 在 locations.txt 找不到");
+        if(!this->locations[locIndex].isFinal())
+            throw logic_error(ending.where("location") + " 必須是最終地點（final=1 的地點）");
+    }
 }
 
 // =====================================================================
@@ -167,6 +217,7 @@ void Game::run(const string& knownName) noexcept(false)
         this->player.setName(knownName);
     this->chooseLead();      // 2. 介紹角色
     this->prepareRoute();
+    this->prepareEnding();
 
     // 3、4. 若還有事件沒通關，則一直回到主界面
     while(!this->isRouteCompleted())
@@ -276,12 +327,13 @@ void Game::playEvent(Event* event)
     printBox("地點", place.getDescription());
 
     // 多型：event 可能是 ChoiceEvent 或之後新增的其他事件，會呼叫到各自的 play()
-    int score = event->play();
+    int score = event->play(this->player.getName());
 
     // e. 分數 -> 好感度
     int before = lead.getAffection();
     lead.addAffection(score);
-    lead.addFamiliarity(FAMILIARITY_PER_EVENT);
+    int familiarityChange = event->getFamiliarityScore();
+    lead.addFamiliarity(familiarityChange);
 
     // 好感度有上下限，所以實際變化可能和分數不同（例如已經是 0 又扣分）
     int change = lead.getAffection() - before;
@@ -289,7 +341,7 @@ void Game::playEvent(Event* event)
     printField("本次分數", string(score >= 0 ? "+" : "") + to_string(score));
     printField("好感度", string(change >= 0 ? "+" : "") + to_string(change) + "  "
                + heartBar(lead.getAffection(), AFFECTION_MAX));
-    printField("熟悉度", "+" + to_string(FAMILIARITY_PER_EVENT)
+    printField("熟悉度", string(familiarityChange >= 0 ? "+" : "") + to_string(familiarityChange)
                + mutedText("（目前 " + to_string(lead.getFamiliarity()) + "）"));
 
     // f. 布林值 -> 道具：若事件觸發了道具、有設定獎勵、玩家還沒有這個道具，則發給玩家
@@ -325,8 +377,8 @@ int Game::showCompletion()
     this->showStatus();
     endTwoColumns();
 
-    // 目前只有一個最終地點；TODO：之後若要依好感度前往不同地點，在這裡依好感度選擇
-    int locationId = this->findFinalLocationId();
+    // 最終地點由 endings.txt 中這位男主角的 location= 決定
+    int locationId = this->finalLocationId;
     printBlankLine();
     printText("即將前往 " + this->locations[this->findLocationIndex(locationId)].getName());
     waitEnter();
@@ -355,9 +407,9 @@ void Game::showEnding()
 {
     MaleLead& lead = this->leads[this->leadIndex];
 
-    // 分數 -> BE / HE：若好感度達到門檻，則進入 HE，否則進入 BE
-    // TODO：之後若有更多結局（例如依熟悉度、道具），在這裡擴充判斷
-    if(lead.getAffection() >= this->heThreshold)
+    // 分數 -> BE / HE：若好感度和熟悉度都達到門檻，則進入 HE，否則進入 BE
+    // TODO：之後若有更多結局（例如依道具），在這裡擴充判斷
+    if(lead.getAffection() >= this->heThreshold && lead.getFamiliarity() >= this->heFamiliarity)
     {
         printHeader("HAPPY ENDING｜" + this->heTitle);
         printBlankLine();
@@ -387,17 +439,28 @@ string Game::getPlayerName() const
 
 void Game::showMap(bool finalOnly) const
 {
-    for(int i = 0; i < static_cast<int>(this->locations.size()); i++)
+    // 若是全部完成後，則只列這位男主角的最終地點，並標 NEW
+    if(finalOnly)
     {
-        const Location& place = this->locations[i];
-        // 若是事件階段，則只列一般地點；若是全部完成後，則只列最終地點並標 NEW
-        if(place.isFinal() == finalOnly)
-        {
-            if(finalOnly)
-                printOption(place.getId(), place.getName() + "  " + highlightText("NEW"));
-            else
-                printOption(place.getId(), place.getName());
-        }
+        const Location& place = this->locations[this->findLocationIndex(this->finalLocationId)];
+        printOption(1, place.getName() + "  " + highlightText("NEW"));
+        return;
+    }
+
+    // 事件階段：只列這位男主角路線會去的地點，從 1 開始重新編號
+    for(int i = 0; i < static_cast<int>(this->mapLocationIds.size()); i++)
+    {
+        int locationId = this->mapLocationIds[i];
+        const Location& place = this->locations[this->findLocationIndex(locationId)];
+        Event* event = this->findRouteEvent(locationId);
+
+        // 地點後面標示事件狀態：還沒開放的標（未開放），通關的標（已通關）
+        string name = place.getName();
+        if(event->getState() == LOCKED)
+            name = name + mutedText("（未開放）");
+        else if(event->getState() == COMPLETED)
+            name = name + mutedText("（已通關）");
+        printOption(i + 1, name);
     }
 }
 
@@ -418,11 +481,14 @@ void Game::showEventList() const
             marker = mutedText("·");
 
         // 若事件還沒開放，則不顯示標題，保留神秘感
+        // 狀態文字和地圖一樣：已通關用淡色標示，可前往的不另外標示
         string line = to_string(i + 1) + ". ";
         if(e->getState() == LOCKED)
             line = line + mutedText("？？？（未開放）");
+        else if(e->getState() == COMPLETED)
+            line = line + e->getTitle() + "＠" + placeName + mutedText("（已通關）");
         else
-            line = line + e->getTitle() + "＠" + placeName + "（" + e->getStateText() + "）";
+            line = line + e->getTitle() + "＠" + placeName;
         printItem(marker, line);
     }
 }
@@ -453,6 +519,37 @@ void Game::prepareRoute() noexcept(false)
 
     // 一開始只開放第一個事件
     this->route[0]->setState(AVAILABLE);
+
+    // 整理地圖上要顯示的地點：依事件順序，同一個地點只列一次
+    this->mapLocationIds.clear();
+    for(int i = 0; i < static_cast<int>(this->route.size()); i++)
+    {
+        int locationId = this->route[i]->getLocationId();
+        bool found = false;
+        for(int j = 0; j < static_cast<int>(this->mapLocationIds.size()); j++)
+        {
+            if(this->mapLocationIds[j] == locationId)
+                found = true;
+        }
+        if(!found)
+            this->mapLocationIds.push_back(locationId);
+    }
+}
+
+void Game::prepareEnding() noexcept(false)
+{
+    // checkData() 已確認每位男主角都有結局，這裡取出玩家所選男主角的那一筆
+    const DataRecord& ending = this->endingRecords[this->findEndingIndex(this->leads[this->leadIndex].getId())];
+    this->finalLocationId = ending.getInt("location");
+    this->heThreshold = ending.getInt("he_threshold");
+    // he_familiarity 可以不寫，不寫就只看好感度
+    this->heFamiliarity = 0;
+    if(ending.hasKey("he_familiarity"))
+        this->heFamiliarity = ending.getInt("he_familiarity");
+    this->heTitle = ending.getText("he_title");
+    this->heText = ending.getText("he_text");
+    this->beTitle = ending.getText("be_title");
+    this->beText = ending.getText("be_text");
 }
 
 void Game::unlockNextEvent()
@@ -487,49 +584,17 @@ bool Game::isRouteCompleted() const
 
 int Game::readLocationId() const
 {
-    // 整理出主界面地圖上有哪些代號，輸入錯誤時提示玩家
-    string validIds = "";
-    int minId = 0;
-    int maxId = 0;
-    bool first = true;
-    for(int i = 0; i < static_cast<int>(this->locations.size()); i++)
-    {
-        if(this->locations[i].isFinal())
-            continue;
-        int id = this->locations[i].getId();
-        if(first)
-        {
-            minId = id;
-            maxId = id;
-            first = false;
-        }
-        else
-            validIds = validIds + "、";
-        validIds = validIds + to_string(id);
-        if(id < minId)
-            minId = id;
-        if(id > maxId)
-            maxId = id;
-    }
-
-    while(true)
-    {
-        int id = readNumber("輸入地點代號：", minId, maxId);
-        int index = this->findLocationIndex(id);
-        // 若代號存在，而且是地圖上有顯示的一般地點，則接受
-        if(index != -1 && !this->locations[index].isFinal())
-            return id;
-        printText("  " + accentText("地圖上沒有這個地點，可以輸入：" + validIds));
-    }
+    // 玩家輸入的是地圖上的編號（1、2、3…），換回真正的地點代號
+    int number = readNumber("輸入地點編號：", 1, static_cast<int>(this->mapLocationIds.size()));
+    return this->mapLocationIds[number - 1];
 }
 
-int Game::findFinalLocationId() const
+int Game::findEndingIndex(int leadId) const
 {
-    // checkData() 已確認至少有一個最終地點，這裡回傳第一個
-    for(int i = 0; i < static_cast<int>(this->locations.size()); i++)
+    for(int i = 0; i < static_cast<int>(this->endingRecords.size()); i++)
     {
-        if(this->locations[i].isFinal())
-            return this->locations[i].getId();
+        if(this->endingRecords[i].getInt("lead") == leadId)
+            return i;
     }
     return -1;
 }

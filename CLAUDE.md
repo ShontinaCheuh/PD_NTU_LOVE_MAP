@@ -28,7 +28,8 @@ g++ -std=c++17 src/*.cpp -o NTULoveMap && ./NTULoveMap
 **Game flow (`Game`).** The `Game()` constructor loads all data files, then `checkData()` validates cross-references between them, such as an event's lead, location and reward IDs. Errors throw, and `main()` catches everything with `catch(const exception&)`. `run()` then walks six screens: `showIntro` → `chooseLead` → `prepareRoute` → loop over `showMainMenu`/`playEvent` → `showCompletion` → `showFinalLocation` → `showEnding`.
 - Events unlock **in file order** within the chosen lead's route.
 - An event's total score is added to affection, clamped to the range set in `Config.h`.
-- The ending is HE if affection is at least `he_threshold` in `endings.txt`, otherwise BE.
+- Each chosen option's `score` adds to affection and its optional `fam` adds to familiarity.
+- The ending is HE if affection is at least `he_threshold` and familiarity is at least `he_familiarity` (optional, default 0) in `endings.txt`, otherwise BE.
 - "Play again" in `main()` builds a fresh `Game`. `Game` is non-copyable because it owns `new`'d `Event*`s.
 
 **Polymorphism points.**
@@ -42,7 +43,7 @@ g++ -std=c++17 src/*.cpp -o NTULoveMap && ./NTULoveMap
 - `beginTwoColumns()`/`nextColumn()`/`endTwoColumns()` render two columns when the width is at least `TWO_COLUMN_MIN_WIDTH`, and one column otherwise.
 - The theme and color switches (`THEME`, `USE_TRUE_COLOR`, `USE_COLOR`) are constants at the top of `ConsoleUI.cpp`.
 
-**Constants.** Game-rule numbers live in `src/Config.h`, such as `MAX_SCENES`, `MAX_OPTIONS`, the affection bounds and `FAMILIARITY_PER_EVENT`. Story-specific numbers, such as option scores and the HE threshold, live in `data/`.
+**Constants.** Game-rule numbers live in `src/Config.h`, such as `MAX_SCENES`, `MAX_OPTIONS` and the affection bounds. Story-specific numbers, such as option scores, familiarity and the HE thresholds, live in `data/`.
 
 ## Team docs
 

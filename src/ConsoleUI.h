@@ -85,6 +85,9 @@ void waitEnter() noexcept(false);
 // 讀入 min 到 max 之間的整數；輸入不合法就重新詢問，直到正確為止
 int readNumber(const std::string& prompt, int min, int max) noexcept(false);
 
+// 程式中止前呼叫：Windows 雙擊執行時，等玩家按 Enter 才關閉視窗（Mac 不需要，什麼都不做）
+void waitBeforeExit();
+
 // 計算一段文字在終端機上佔幾格（中文全形字佔 2 格，顏色控制碼不佔格）
 int displayWidth(const std::string& text);
 

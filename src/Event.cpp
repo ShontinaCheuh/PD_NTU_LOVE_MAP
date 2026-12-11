@@ -4,6 +4,21 @@
 #include "ConsoleUI.h"
 using namespace std;
 
+// 將劇情文字中的 {playerName} 替換成玩家實際輸入的姓名
+string replacePlayerName(string text, const string& playerName)
+{
+    const string key = "{playerName}";
+    size_t pos = 0;
+
+    while((pos = text.find(key, pos)) != string::npos)
+    {
+        text.replace(pos, key.length(), playerName);
+        pos += playerName.length();
+    }
+
+    return text;
+}
+
 // =====================================================================
 // Event（父類別）
 // =====================================================================
@@ -21,7 +36,8 @@ Event::Event(const DataRecord& record)
       requiredItemId(record.hasKey("reqItem") ? record.getInt("reqItem") : 0),
       state(LOCKED),
       score(0),
-      itemFlag(false)
+      itemFlag(false),
+      familiarityScore(0)
 {
 }
 
@@ -59,6 +75,11 @@ bool Event::getItemFlag() const
     return this->itemFlag;
 }
 
+int Event::getFamiliarityScore() const
+{
+    return this->familiarityScore;
+}
+
 EventState Event::getState() const
 {
     return this->state;
@@ -92,14 +113,14 @@ bool Event::canStart(int affection, bool hasItem) const
     return true;
 }
 
-void Event::showResult() const
+void Event::showResult(const string& playerName) const
 {
     printBlankLine();
-    // 若總分不是負的，則顯示好的結果；否則顯示不好的結果
+
     if(this->score >= 0)
-        printBox("結果", this->goodResult);
+        printBox("結果", replacePlayerName(this->goodResult, playerName));
     else
-        printBox("結果", this->badResult);
+        printBox("結果", replacePlayerName(this->badResult, playerName));
 }
 
 // =====================================================================
@@ -142,6 +163,12 @@ Scene ChoiceEvent::readScene(const DataRecord& record, int number) const noexcep
             scene.optionScore[scene.optionCount] = record.getInt("score" + key);
             scene.optionItem[scene.optionCount] = (record.getInt("item" + key) == 1);
 
+            // 熟悉度可以不寫，不寫就是 0
+            if(record.hasKey("fam" + key))
+                scene.optionFamiliarity[scene.optionCount] = record.getInt("fam" + key);
+            else
+                scene.optionFamiliarity[scene.optionCount] = 0;
+
             if(record.hasKey("reply" + key))
                 scene.optionReply[scene.optionCount] = record.getText("reply" + key);
             else
@@ -153,13 +180,14 @@ Scene ChoiceEvent::readScene(const DataRecord& record, int number) const noexcep
     return scene;
 }
 
-int ChoiceEvent::playScene(int index) noexcept(false)
+int ChoiceEvent::playScene(int index, const string& playerName) noexcept(false)
 {
     const Scene& scene = this->scenes[index];
 
     // c. 對話
     printBlankLine();
-    printBox("對話 " + to_string(index + 1) + "/" + to_string(this->sceneCount), scene.text);
+    printBox("對話 " + to_string(index + 1) + "/" + to_string(this->sceneCount),
+         replacePlayerName(scene.text, playerName));
 
     // 若這段沒有選項，則只是對話，分數不變
     if(scene.optionCount == 0)
@@ -168,7 +196,7 @@ int ChoiceEvent::playScene(int index) noexcept(false)
     // d. 選擇
     printBlankLine();
     for(int i = 0; i < scene.optionCount; i++)
-        printOption(i + 1, scene.optionText[i]);
+        printOption(i + 1, replacePlayerName(scene.optionText[i], playerName));
     printBlankLine();
     int choice = readNumber("你的選擇：", 1, scene.optionCount);
 
@@ -176,29 +204,32 @@ int ChoiceEvent::playScene(int index) noexcept(false)
     if(scene.optionReply[choice - 1] != "")
     {
         printBlankLine();
-        printBox("回應", scene.optionReply[choice - 1]);
+        printBox("回應", replacePlayerName(scene.optionReply[choice - 1], playerName));
     }
 
     // 若這個選項會給道具，則把布林值設為 true
     if(scene.optionItem[choice - 1])
         this->itemFlag = true;
+    // 熟悉度直接累加；分數則回傳給 play() 加總
+    this->familiarityScore = this->familiarityScore + scene.optionFamiliarity[choice - 1];
     return scene.optionScore[choice - 1];
 }
 
-int ChoiceEvent::play() noexcept(false)
+int ChoiceEvent::play(const string& playerName) noexcept(false)
 {
     // a. 內建：分數 0、布林值 = 0
     this->score = 0;
     this->itemFlag = false;
+    this->familiarityScore = 0;
 
     // b. 文本介紹
     printSection("事件｜" + this->title);
-    printText(this->intro);
+    printText(replacePlayerName(this->intro, playerName));
 
     // c、d. 一段一段進行對話（類似迴圈），每段的分數加起來
     for(int i = 0; i < this->sceneCount; i++)
     {
-        this->score = this->score + this->playScene(i);
+        this->score = this->score + this->playScene(i, playerName);
         // 若後面還有對話，則按 Enter 換到下一頁
         if(i < this->sceneCount - 1)
         {
@@ -208,7 +239,7 @@ int ChoiceEvent::play() noexcept(false)
     }
 
     // e. 總分 -> 文本（好感度的換算交給 Game）
-    this->showResult();
+    this->showResult(playerName);
     return this->score;
 }
 
@@ -222,7 +253,7 @@ KeywordEvent::KeywordEvent(const DataRecord& record) noexcept(false)
 {
 }
 
-int KeywordEvent::play() noexcept(false)
+int KeywordEvent::play(const string& playerName) noexcept(false)
 {
     // a. 內建：分數 0、布林值 = false
     this->score = 0;
@@ -230,11 +261,11 @@ int KeywordEvent::play() noexcept(false)
 
     // b. 文本介紹
     printSection("事件｜" + this->title);
-    printText(this->intro);
+    printText(replacePlayerName(this->intro, playerName));
 
     // c. 顯示問題對話
     printBlankLine();
-    printBox("對話", this->prompt);
+    printBox("對話", replacePlayerName(this->prompt, playerName));
 
     // d. 玩家輸入文字，檢查是否包含關鍵字
     printBlankLine();
@@ -252,7 +283,7 @@ int KeywordEvent::play() noexcept(false)
     }
 
     // e. 總分 -> 文本
-    this->showResult();
+    this->showResult(playerName);
     return this->score;
 }
 
