@@ -8,6 +8,7 @@ MaleLead::MaleLead(const DataRecord& record)
     : Character(record.getText("name"), record.getText("description")),
       id(record.getInt("id")),
       chooseText(record.getText("choose_text")),
+      sprite(record.getValue("sprite")),
       affection(AFFECTION_MIN),
       familiarity(0)
 {
@@ -21,6 +22,11 @@ int MaleLead::getId() const
 string MaleLead::getChooseText() const
 {
     return this->chooseText;
+}
+
+string MaleLead::getSprite() const
+{
+    return this->sprite;
 }
 
 int MaleLead::getAffection() const

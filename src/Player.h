@@ -28,6 +28,8 @@ public:
 
     void addItem(const Item& item);
     bool hasItem(int itemId) const;
+    // 玩家擁有的所有道具代號（給事件判斷 needN、lackN）
+    std::vector<int> getItemIds() const;
 
     // 覆寫 Character::showProfile()：顯示玩家名字與擁有的道具
     void showProfile() const;

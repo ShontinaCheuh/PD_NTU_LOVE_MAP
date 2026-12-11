@@ -2,10 +2,9 @@
 
 程式設計（115-1）期末專案｜汪汪隊立大功組
 
-以台大校園為舞台的 C++ 文字戀愛冒險遊戲。目前是**最小可執行版本（MVP）**：
-2 位男主角（許承煦、林予珩），各有 3 個地點各 1 個事件、1 個最終地點、HE / BE 兩個結局。
-所有劇情文字都還是「待填入」，執行時會顯示 `【待填入：檔案 第幾筆的「欄位」】`，
-告訴大家要去哪裡填內容。
+以台大校園為舞台的 C++ 文字戀愛冒險遊戲。
+3 位男主角（許承煦、林予珩、江溯），各有 3 個地點的事件、1 個最終地點、HE / BE 兩個結局；
+結局前會進入「走向他／走向門」的走路畫面，由玩家親手做最後的選擇。
 
 ---
 
@@ -50,7 +49,7 @@ g++ -std=c++17 src/*.cpp -o NTULoveMap.exe
 - 每按一次 Enter 會清空畫面、換下一頁。中途想離開就按 `Ctrl + C`。
 - 遊戲中可以隨時拉大、縮小視窗，畫面會自動用新的寬度重畫；視窗夠寬（約 105 欄以上）時主界面會分成左右兩欄。
 - **只改 `data/` 的文字不用重新編譯**，直接重新執行就好；改了 `src/` 的程式才要重新編譯。
-- 一定要在專案最外層執行，程式才找得到 `data/`，否則會顯示「找不到資料檔」。
+- 建議在專案最外層執行。若在別的資料夾執行（例如在 Finder 雙擊 `NTULoveMap`），程式會自動切換到執行檔所在的資料夾找 `data/`；執行檔被搬離專案資料夾時才會顯示「找不到資料檔」。
 - **Windows 請用「Windows 終端機」（Windows Terminal）執行**，不要直接雙擊 `NTULoveMap.exe`：
   1. Windows 11 已內建；Windows 10 到 Microsoft Store 搜尋「Windows Terminal」免費安裝。
   2. 打開 Windows 終端機，用 `cd` 進入專案資料夾，再輸入 `.\NTULoveMap.exe`。
@@ -90,6 +89,9 @@ PD_NTU_LOVE_MAP/
 │   ├── MaleLead.h/.cpp    男主角（繼承 Character）
 │   ├── Event.h/.cpp       事件（抽象父類別 Event、子類別 ChoiceEvent）
 │   ├── Location.h/.cpp    地點
+│   ├── CampusMap.h/.cpp   主界面的彩色像素校園地圖
+│   ├── Sprite.h/.cpp      讀小人圖檔（PPM）並縮小
+│   ├── WalkScene.h/.cpp   結局前「走向他／走向門」的畫面
 │   ├── Item.h/.cpp        道具
 │   ├── DataLoader.h/.cpp  讀取 data/ 文字檔
 │   ├── ConsoleUI.h/.cpp   畫面輸出與鍵盤輸入的共用函式
@@ -100,7 +102,8 @@ PD_NTU_LOVE_MAP/
 │   ├── locations.txt      地點
 │   ├── events.txt         事件、對話、選項、分數
 │   ├── items.txt          道具
-│   └── endings.txt        每位男主角的 HE / BE 結局、門檻與最終地點
+│   ├── endings.txt        每位男主角的 HE / BE 結局、門檻與最終地點
+│   └── sprites/           結局前走路畫面的小人圖（.png 原圖＋同名 .ppm，程式讀 .ppm）
 └── docs/
     ├── 分工與填寫說明.md     每個人負責什麼、怎麼填、怎麼擴充
     ├── 程式架構說明.md       類別關係、流程、C++ 技能用在哪裡
@@ -115,11 +118,11 @@ PD_NTU_LOVE_MAP/
 |---|---|---|
 | 1. 介紹文字 | `Game::showIntro()` | 標題、遊戲介紹、規則 → 輸入名字 → 「xxx 你好！」 |
 | 2. 介紹角色 | `Game::chooseLead()` | 男主角敘述 → 輸入你要的男主 → 「你將和 xxx …」 |
-| 3. 主界面 | `Game::showMainMenu()` | 左欄：地圖、事件清單（★ 可前往、淡色標示「（已通關）」「（未開放）」）；右欄：好感度、熟悉度、道具（視窗太窄時自動變成一欄）→ 輸入地點編號（地圖只列所選男主的地點，從 1 開始編號，未開放的標「（未開放）」） |
-| 4. 地點 → 事件 → 主界面 | `Game::playEvent()`、`Event::play()` | 開場介紹 → 1～6 段對話（每段一頁，有選項的段落累加分數）→ 總分換算好感度 → 道具 → 回主界面 |
-| 5. 所有東西都完成 | `Game::showCompletion()` | 中繼畫面（不是主界面）：全部通關、目前狀態、新出現的最終地點（NEW），按 Enter 前往 |
+| 3. 主界面 | `Game::showMainMenu()` | 左欄：所有男主共用的彩色校園地圖（NEW = 可前往、◎ = 已通關、★ = 最終地點、灰色 = 未開放，包含其他男主的地點）；右欄：事件清單、好感度、熟悉度、道具 → 用滑鼠點地點（或按數字鍵）。終端機不能顯示顏色、視窗太窄或用檔案餵輸入時，自動改成文字版地圖＋輸入編號 |
+| 4. 地點 → 事件 → 主界面 | `Game::playEvent()`、`Event::play()` | 開場介紹 → 1～12 段對話（每段一頁，有選項的段落累加分數）→ 總分換算好感度 → 道具 → 回主界面 |
+| 5. 所有東西都完成 | `Game::showCompletion()` | 中繼畫面（不是主界面）：全部通關、目前狀態，地圖上的最終地點亮起「★ … NEW」，點它（或按 1）前往 |
 | 5→6 結算 | `Game::showFinalLocation()` | 進入最終地點，結算好感度 |
-| 6. 結局介面 | `Game::showEnding()` | 好感度達門檻 → HE，否則 → BE |
+| 6. 結局介面 | `Game::showEnding()` | 先進入走路畫面（← → 移動，畫面依視窗大小縮放，結算畫面會建議開全螢幕）：走到門口點裂開的愛心 → BE；走到男主角身邊點愛心 → 好感度、熟悉度都達門檻 → HE，否則 → BE；結局可以接一個有選項的結局事件（`he_event`、`be_event`），選項只改變他的回應 |
 | 結束後 | `main()` | 詢問再玩一次（沿用名字，直接從選男主開始）或離開 |
 
 ---
@@ -130,10 +133,11 @@ PD_NTU_LOVE_MAP/
 |---|---|
 | Inheritance | `Player`、`MaleLead` 繼承 `Character`；`ChoiceEvent` 繼承 `Event` |
 | Polymorphism | `Character::showProfile()`、`Event::play()` 是純虛擬函式；`Game` 用父類別指標呼叫，執行各自的版本 |
-| File I/O | `DataLoader` 用 `ifstream` 讀取 `data/*.txt`，劇情文字和程式邏輯分開 |
-| Exception Handling | 資料檔不存在、格式錯誤、資料互相對不上時 `throw`，`main()` 統一 `catch` 顯示原因；輸入不是數字時 `readNumber()` 接住例外並重問 |
+| File I/O | `DataLoader` 用 `ifstream` 讀取 `data/*.txt`，劇情文字和程式邏輯分開；`Sprite` 用 `ifstream` 讀取 `data/sprites/*.ppm` 小人圖檔 |
+| Exception Handling | 資料檔不存在、格式錯誤、資料互相對不上時 `throw`，`main()` 統一 `catch` 顯示原因；輸入不是數字時 `readNumber()` 接住例外並重問；圖檔讀不到時 `Sprite` 丟出例外，走路畫面先恢復終端機設定再往外丟 |
 
-Operator Overloading、Template 的建議放置位置見 [docs/程式架構說明.md](docs/程式架構說明.md)。
+課程要求至少 3 種，而且要用在「合適、合理、必要」的地方，所以 Operator Overloading、Template 目前沒有使用，不為了湊數硬加。
+真的要延伸功能時可以怎麼做，見 [docs/程式架構說明.md](docs/程式架構說明.md) 第 5 節。
 
 ---
 

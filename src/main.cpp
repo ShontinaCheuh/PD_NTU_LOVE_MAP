@@ -9,8 +9,11 @@
 #include "ConsoleUI.h"
 using namespace std;
 
-int main()
+int main(int argc, char* argv[])
 {
+    // 在 Finder 雙擊執行時，程式會從家目錄開始執行而找不到 data/，所以先切到執行檔所在的資料夾
+    if(argc > 0)
+        moveToProgramFolder(argv[0]);
     initConsole();   // Windows 終端機改用 UTF-8 並開啟顏色；鋪上遊戲底色
 
     try

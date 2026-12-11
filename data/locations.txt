@@ -10,6 +10,17 @@
 #   final        0 = 一般地點（有事件的地點）
 #                1 = 最終地點（所有事件完成後才出現，進去後進入結局）
 #
+# 彩色地圖欄位（可省略；沒寫 map_icon 的地點不會畫在地圖上，但仍可用編號前往）：
+#   map_icon     圖示種類：building（建築）、library（總圖）、steps（階梯）、lake（湖）、
+#                lawn（草地＋建築）、field（操場跑道）、shop（小店）
+#   map_x        圖示左上角的位置（地圖寬 84、高 56 像素，左上角是 0,0）
+#   map_y
+#   map_w        building 的寬、高（可省略，預設 13、7）
+#   map_h
+#   map_color    building 的牆壁顏色，例如 #f3ead6（可省略）
+#   map_roof     building 的屋頂顏色，例如 #5b7fb0（可省略）
+#   → 和其他地點同一個位置的最終地點（例如林予珩的總圖前階梯），未開放時不另外畫
+#
 # 有多位男主角時：
 #   - 主界面地圖只列出「玩家所選男主角」的事件用到的地點，並從 1 開始重新編號，
 #     所以這裡的 id 不用連號，也不會和地圖上的編號一樣。
@@ -20,16 +31,29 @@ id=1
 name=博雅103
 description=博雅教學館的大教室，今天下午在這裡舉辦交換學生說明會。
 final=0
+map_icon=building
+map_x=6
+map_y=38
+map_color=#f3ead6
+map_roof=#5b7fb0
 
 id=2
 name=普通404
 description=普通教學館四樓的教室，每週三下午是初級西班牙文課。
 final=0
+map_icon=building
+map_x=6
+map_y=19
+map_color=#f1e4c8
+map_roof=#b8574a
 
 id=3
 name=五九麵館
 description=校園附近的人氣麵館，中午總是一位難求。
 final=0
+map_icon=shop
+map_x=2
+map_y=46
 
 # 最終地點（初步架構第 5 步的 NEW）
 id=4
@@ -38,21 +62,35 @@ description=傍晚的醉月湖，湖畔的長椅旁有幾隻鴨子悠閒地游�
 <<<<<<< HEAD
 =======
 final=1
+map_icon=lake
+map_x=59
+map_y=5
 
 id=5
 name=新生102
 description=新生教學館的教室，今天晚上在這裡舉辦吉他社迎新。
 final=0
+map_icon=building
+map_x=6
+map_y=6
+map_color=#c8745a
+map_roof=#8a3f33
 
 id=6
 name=管二前小草地
 description=管理學院二號館前的小空地。平時有不少學生在此休息、聊天。
 final=0
+map_icon=lawn
+map_x=58
+map_y=21
 
 id=7
 name=總圖前階梯
 description=總圖書館前的階梯，是學生平時休息、聊天的地方。傍晚時分，能感受到校園逐漸安靜下來的氛圍。
 final=0
+map_icon=steps
+map_x=32
+map_y=11
 
 # 林予珩的最終地點（和 id=7 同一個地方，但 final=1）
 id=8
@@ -60,3 +98,34 @@ name=總圖前階梯
 description=總圖書館前的階梯，是學生平時休息、聊天的地方。傍晚時分，能感受到校園逐漸安靜下來的氛圍。
 >>>>>>> 53dc6d846c6ab152f3be1797dddb705c6c89a33f
 final=1
+map_icon=steps
+map_x=32
+map_y=11
+
+# 江溯路線（最終地點沿用 id=4 醉月湖）
+id=9
+name=操場
+description=校園裡的操場，體適能課常在這裡上課。場邊的水管偶爾會被拿來玩水。
+final=0
+map_icon=field
+map_x=58
+map_y=39
+
+id=10
+name=普通心理學教室
+description=普通心理學上課的教室。靠窗的那排座位，是你和江溯每週固定見面的地方。
+final=0
+map_icon=building
+map_x=24
+map_y=38
+map_w=11
+map_color=#e9d9f0
+map_roof=#7a68ad
+
+id=11
+name=總圖閱覽區
+description=總圖書館的閱覽區，安靜得只聽得見翻動書頁與敲擊鍵盤的聲音。
+final=0
+map_icon=library
+map_x=31
+map_y=2
